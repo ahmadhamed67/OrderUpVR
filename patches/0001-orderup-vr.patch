@@ -12943,10 +12943,10 @@ index 000000000..ccb1ccb87
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_live.inl b/rpcs3/Emu/Io/OrderUpVR_live.inl
 new file mode 100644
-index 000000000..8a2f764ed
+index 000000000..0a5224a66
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_live.inl
-@@ -0,0 +1,922 @@
+@@ -0,0 +1,1011 @@
 +// Order Up VR: live test stream (Experimental). While you play, the mod sends what happens straight to the developer's
 +// Sentry project, so testing needs no log zips:
 +//  - every line the mod logs and the 4-per-second track (head, hands, buttons, pointer, HUD), batched every second
@@ -12966,6 +12966,8 @@ index 000000000..8a2f764ed
 +// Adding a new kind of development data: send it through this file only (log(), state_line(), note_count()/note_last()
 +// for the summary, an event with an attachment built like send_summary() and posted through post()); never open another network connection elsewhere, and
 +// write local files that are meant to be sent (like the recording) only when allowed() is true.
++// The view recorder (ouvr_view.exe, a separate process reading SteamVR's finished picture) is started only once the gate is
++// on, never sends anything itself, and its pictures and parts are sent from here, through post().
 +// Included inside namespace ouvr { namespace { ... } } of OrderUpVR.cpp, after the UI helpers.
 +
 +namespace live
@@ -13051,6 +13053,8 @@ index 000000000..8a2f764ed
 +	bool post(const std::string& body)
 +	{
 +		if (!allowed()) return false;   // the gate, again, right before the network: nothing leaves without approval
++		static std::mutex net_m;   // (the picture sender and the recording uploader both send)
++		std::unique_lock net_lock(net_m);
 +		static HINTERNET ses = nullptr, con = nullptr;
 +		static int net_fails = 0;   // a connection that keeps failing: the other proxy setting is tried (automatic / the PC's default)
 +		if (net_fails >= 2 && ses)
@@ -13063,10 +13067,13 @@ index 000000000..8a2f764ed
 +		if (net_fails >= 2) { use_default = !use_default; net_fails = 0; }
 +		if (!ses) ses = WinHttpOpen(L"orderupvr-live/1.0", use_default ? WINHTTP_ACCESS_TYPE_DEFAULT_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 +		if (ses && !con) con = WinHttpConnect(ses, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
-+		if (!con) return false;
++		if (!con) return false;   // (net_lock still held here: released when it goes out of scope)
 +		HINTERNET req = WinHttpOpenRequest(con, L"POST", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
++		net_lock.unlock();
 +		if (!req) return false;
-+		WinHttpSetTimeouts(req, 5000, 5000, 10000, 10000);
++		// (a recording part is a few MB: it gets two minutes)
++		const int big = body.size() > (512u << 10) ? 120000 : 10000;
++		WinHttpSetTimeouts(req, 5000, 5000, big, big);
 +		const std::wstring hdr = L"Content-Type: application/x-sentry-envelope\r\nX-Sentry-Auth: Sentry sentry_version=7, sentry_client=orderupvr-live/1.0, sentry_key=" +
 +			std::wstring(key, key + std::strlen(key)) + L"\r\n";
 +		bool ok = WinHttpSendRequest(req, hdr.c_str(), static_cast<DWORD>(-1L), const_cast<char*>(body.data()), static_cast<DWORD>(body.size()), static_cast<DWORD>(body.size()), 0) &&
@@ -13082,6 +13089,76 @@ index 000000000..8a2f764ed
 +		else { post_err = 100000 + GetLastError(); net_fails++; }
 +		WinHttpCloseHandle(req);
 +		return ok;
++	}
++
++	// ---- The view recorder (ouvr_view.exe, next to rpcs3.exe): records exactly what the headset shows (SteamVR's own
++	// finished picture of the left eye, 4 a second) without changing anything in the game. Started only when the stream is
++	// on (an approved tester on Experimental); it writes into logiew\ and never sends anything itself: its newest picture
++	// becomes the live pictures, and its recording parts (about 4 MB, ~30 s each) are uploaded here, through post() (the gate).
++	inline std::string view_dir() { return fs::get_log_dir() + "view\\"; }
++	inline std::atomic<u64> view_parts_sent{0};
++
++	void start_viewrec()
++	{
++		const std::string dir = view_dir();
++		fs::create_dir(dir);
++		// a part an earlier run did not finish (the game ended at once) is complete as far as it goes
++		for (const auto& e : fs::dir(dir))
++			if (e.name.size() > 5 && e.name.ends_with(".part"))
++				fs::rename(dir + e.name, dir + e.name.substr(0, e.name.size() - 5) + ".bin", true);
++		wchar_t exe[MAX_PATH] = {};
++		GetModuleFileNameW(nullptr, exe, MAX_PATH);
++		std::wstring w = exe;
++		w = w.substr(0, w.find_last_of(L"\\/") + 1) + L"ouvr_view.exe";
++		if (GetFileAttributesW(w.c_str()) == INVALID_FILE_ATTRIBUTES) { vr_log("View recorder: not installed (ouvr_view.exe missing)"); return; }
++		// (no trailing backslash: before the closing quote it would escape it; the recorder adds its own)
++		std::wstring wdir(dir.begin(), dir.end());
++		while (!wdir.empty() && (wdir.back() == L'\\' || wdir.back() == L'/')) wdir.pop_back();
++		std::wstring cmd = L"\"" + w + L"\" --pid " + std::to_wstring(GetCurrentProcessId()) + L" --out \"" + wdir + L"\"";
++		STARTUPINFOW si{sizeof(si)};
++		PROCESS_INFORMATION pi{};
++		if (CreateProcessW(w.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi))
++		{
++			CloseHandle(pi.hThread);
++			CloseHandle(pi.hProcess);
++			vr_log("View recorder: started (exactly what the headset shows, from SteamVR's finished picture)");
++		}
++		else vr_log("View recorder: could not start (%lu)", GetLastError());
++		// the uploader: one finished part at a time, oldest first, removed once Sentry has it
++		std::thread([]
++		{
++			const std::string dir = view_dir();
++			while (!g.stop)
++			{
++				Sleep(3000);
++				if (!allowed()) continue;
++				std::string oldest;
++				for (const auto& e : fs::dir(dir))
++					if (e.name.size() > 4 && e.name.ends_with(".bin") && (oldest.empty() || e.name < oldest)) oldest = e.name;
++				if (oldest.empty()) continue;
++				std::string data;
++				{
++					fs::file f(dir + oldest);
++					if (!f) continue;
++					data = f.to_string();
++				}
++				if (data.size() < 8) { fs::remove_file(dir + oldest); continue; }
++				char ts[32];
++				std::snprintf(ts, sizeof(ts), "%.3f", now_s());
++				const std::string id = hex(GetTickCount64() * 2246822519ull ^ data.size(), (view_parts_sent.load() + 1) * 0x9e3779b97f4a7c15ull ^ GetTickCount64() ^ (u64{GetCurrentProcessId()} << 32));
++				const std::string ev = std::string("{\"event_id\":\"") + id + "\",\"timestamp\":" + ts + ",\"platform\":\"native\",\"level\":\"info\",\"logger\":\"viewrec\","
++					"\"message\":{\"formatted\":\"" + esc("view recording " + oldest + " (" + std::to_string(data.size() / 1024) + " KB)") + "\"},"
++					"\"tags\":{\"session\":\"" + g.session + "\"},"
++					"\"contexts\":{\"trace\":{\"trace_id\":\"" + g.session + "\",\"span_id\":\"" + id.substr(0, 16) + "\"}},"
++					"\"fingerprint\":[\"view-recording\"]}";
++				std::string env = "{\"event_id\":\"" + id + "\"}\n{\"type\":\"event\",\"length\":" + std::to_string(ev.size()) + "}\n" + ev +
++					"\n{\"type\":\"attachment\",\"length\":" + std::to_string(data.size()) + ",\"filename\":\"" + oldest + "\",\"content_type\":\"application/octet-stream\"}\n";
++				env += data;
++				env += "\n";
++				if (post(env)) { fs::remove_file(dir + oldest); view_parts_sent++; }
++				else Sleep(20000);   // (try again later)
++			}
++		}).detach();
 +	}
 +
 +	void sender()
@@ -13256,7 +13333,7 @@ index 000000000..8a2f764ed
 +		g.session = hex(GetTickCount64() ^ (u64{GetCurrentProcessId()} << 40), static_cast<u64>(pc.QuadPart) * 0x9e3779b97f4a7c15ull);
 +		g.on = on ? 1 : 0;
 +		vr_log("Live stream: %s", on ? "on (approved tester, Experimental)" : "off");
-+		if (on) { g.th = std::thread(sender); g.th.detach(); g_log_hook = [](const char* line) { log("info", line, "mod"); state_line(line); }; start_tap(); }
++		if (on) { g.th = std::thread(sender); g.th.detach(); g_log_hook = [](const char* line) { log("info", line, "mod"); state_line(line); }; start_tap(); start_viewrec(); }
 +		// The lines logged before now (the start-up, the comfort settings, the first height): sent with when they were logged
 +		std::vector<std::pair<u64, std::string>> early;
 +		{
@@ -13688,6 +13765,18 @@ index 000000000..8a2f764ed
 +	{
 +		g.want_frame = false;
 +		g.last_frame = GetTickCount64();
++		// Exactly what the headset showed (the view recorder's newest picture, at most 1.5 s old); the picture put together
++		// from the mod's own layers below only when there is none (no SteamVR, or the recorder not running)
++		std::string jpg;
++		{
++			const std::string lp = view_dir() + "latest.jpg";
++			fs::stat_t st{};
++			if (fs::get_stat(lp, st) && std::abs(static_cast<f64>(st.mtime) - now_s()) < 1.5)
++				if (fs::file f{lp}) jpg = f.to_string();
++		}
++		if (!jpg.empty()) g.frame_reason += ", headset";
++		else
++		{
 +		const u32 W = 640, H = std::max<u32>(320, g.env_ok && g.env_w ? W * g.env_h / g.env_w : 680);
 +		std::vector<u8> rgb(usz{W} * H * 3, 0);
 +		// the flat picture's plane (eye view space)
@@ -13747,8 +13836,8 @@ index 000000000..8a2f764ed
 +					o[0] = p[2]; o[1] = p[1]; o[2] = p[0];
 +				}
 +		}
-+		std::string jpg;
 +		if (!jpeg(rgb, W, H, jpg)) return;
++		}
 +		g.frames++;
 +		char ts[32];
 +		std::snprintf(ts, sizeof(ts), "%.3f", now_s());

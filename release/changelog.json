@@ -1,5 +1,18 @@
 ﻿[
   {
+    "version": "0.21.0",
+    "channel": "beta",
+    "date": "2026-11-30",
+    "simple": [
+      "Testers: your headset view is now recorded exactly as you see it (everything SteamVR shows you: the game, every panel and card, your hands, SteamVR's own menus) and reaches the developer while you play. Nothing in the game changes."
+    ],
+    "notes": [
+      "New ouvr_view.exe next to rpcs3.exe: an OpenVR background application that reads SteamVR's own finished picture of the left eye (its mirror texture, what the VR View window shows) 4 times a second at 640 px; it never changes what is drawn and runs as its own process so it cannot disturb the game's VR session.",
+      "Started only for an approved tester on Experimental (the tester gate); it never sends anything itself: its newest picture is the live picture, and its recording (parts of about 4 MB, ~30 s each) is uploaded through the same gate while you play; a part left at the end goes at the next start.",
+      "Ships openvr_api.dll (Valve, BSD 3-Clause)."
+    ]
+  },
+  {
     "version": "0.20.3",
     "channel": "beta",
     "date": "2026-11-30",
