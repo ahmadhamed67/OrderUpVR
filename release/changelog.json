@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.20.1",
+    "channel": "beta",
+    "date": "2026-11-30",
+    "simple": [
+      "Tester data is now locked behind one gate: only an approved tester key on Experimental can send anything, including the new session recordings and summaries."
+    ],
+    "notes": [
+      "live::post() itself refuses unless the tester is approved (live::allowed()); the recording file is only written when allowed. Self-test --ouvr-gate-test: Stable off, Experimental without key off, post refused. All data paths audited: logs, track, pictures, summaries, recordings, crash/freeze reports (also the emulator's own access-violation hook) go through OrderUpVR_live.inl."
+    ]
+  },
+  {
     "version": "0.20.0",
     "channel": "beta",
     "date": "2026-11-30",

@@ -573,10 +573,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..53370295d
+index 000000000..62d1bf89d
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,11062 @@
+@@ -0,0 +1,11073 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -6716,7 +6716,7 @@ index 000000000..53370295d
 +		}
 +
 +		// The session is recorded for testers whose live test stream is on (their data is already shared with the developer)
-+		bool rec_wanted(xr_state& xr) { return live::enabled(xr.channel); }
++		bool rec_wanted(xr_state& xr) { return live::enabled(xr.channel) && live::allowed(); }
 +
 +		void update_input(xr_state& xr, XrTime time, f32 dt)
 +		{
@@ -11375,6 +11375,17 @@ index 000000000..53370295d
 +			std::fclose(out);
 +			return 0;
 +		}
++		if (cmd == "--ouvr-gate-test")
++		{
++			// The tester gate without a tester key (this PC's config has none for the dev build): the Stable channel and
++			// Experimental without an approved key must both stay off, and post() must refuse to send anything.
++			const bool stable_off = !live::enabled("stable");
++			const bool beta_off = !live::enabled("beta") && !live::allowed();
++			const bool post_refused = !live::post("{}");
++			const bool ok = stable_off && beta_off && post_refused;
++			std::printf("%s: stable off %d, experimental without key off %d, post refused %d.", ok ? "PASS" : "FAIL", stable_off, beta_off, post_refused);
++			return ok ? 0 : 1;
++		}
 +		if (cmd == "--ouvr-rec-test" && argc >= 3)
 +		{
 +			// The session recording's file format: writes 3 frames as the recorder does, reads them back as the replay does,
@@ -12858,18 +12869,29 @@ index 000000000..772cfca06
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_live.inl b/rpcs3/Emu/Io/OrderUpVR_live.inl
 new file mode 100644
-index 000000000..38839e882
+index 000000000..accac4189
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_live.inl
-@@ -0,0 +1,868 @@
+@@ -0,0 +1,883 @@
 +// Order Up VR: live test stream (Experimental). While you play, the mod sends what happens straight to the developer's
 +// Sentry project, so testing needs no log zips:
 +//  - every line the mod logs and the 4-per-second track (head, hands, buttons, pointer, HUD), batched every second
 +//    as Sentry Logs;
 +//  - a small JPEG of what your left eye sees (the room, the game's picture re-rendered for your eye, your body and
 +//    hands; the game's flat picture as an inset) every 2.5 seconds and right after every press or grab.
++//  - a summary every 2 minutes (counters: grabs that reached food, placements, restaurants, crashes) and, at the start of
++//    the next session, the previous session's recording of head, hands and buttons (OrderUpVR_rec.inl) for replay;
++//  - crash and freeze reports with the emulator's log tail and the crashing thread's registers.
 +// Switched off with "live=off" in config/orderupvr_live.txt (the launcher's switch). Nothing is recorded but the game,
 +// the mod's own state and the views above; no microphone sound, no files.
++//
++// THE GATE (one place, for every kind of data): g.on becomes 1 only for an APPROVED TESTER on Experimental: the tester key
++// the launcher stored encrypted for this Windows user (keyp=, DPAPI) hashes (SHA-256) to a line of testers.txt in the
++// project's repository. Otherwise g.on is 0 and nothing ever leaves the PC: post() itself refuses (the last check before
++// the network), so a sender that forgets to check cannot leak. Old releases use a Sentry key that is switched off.
++// Adding a new kind of development data: send it through this file only (log(), state_line(), note_count()/note_last()
++// for the summary, an event with an attachment built like send_summary() and posted through post()); never open another network connection elsewhere, and
++// write local files that are meant to be sent (like the recording) only when allowed() is true.
 +// Included inside namespace ouvr { namespace { ... } } of OrderUpVR.cpp, after the UI helpers.
 +
 +namespace live
@@ -12947,8 +12969,12 @@ index 000000000..38839e882
 +		return static_cast<f64>(t) / 1e7;
 +	}
 +
++	// true only for an approved tester on Experimental (see THE GATE above)
++	bool allowed() { return g.on.load() == 1; }
++
 +	bool post(const std::string& body)
 +	{
++		if (!allowed()) return false;   // the gate, again, right before the network: nothing leaves without approval
 +		static HINTERNET ses = nullptr, con = nullptr;
 +		if (!ses) ses = WinHttpOpen(L"orderupvr-live/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 +		if (ses && !con) con = WinHttpConnect(ses, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
