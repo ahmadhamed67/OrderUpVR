@@ -17,6 +17,10 @@ if ($rec.EndsWith('.z')) {
     $rec = $out
 }
 Get-Process rpcs3 -ErrorAction SilentlyContinue | Stop-Process -Force
+# The headset: Meta XR Simulator (unpacked in C:\ClaudeProject\xrsim and set as this PC's OpenXR runtime; the runtime
+# needs its app running). Previous runtime: C:\ClaudeProject\xrsim\previous_openxr_runtime.txt
+$xrsim = 'C:\ClaudeProject\xrsim\PFiles\MetaXRSimulator\v207.1'
+if (-not (Get-Process MetaXRSimulator -ErrorAction SilentlyContinue)) { Start-Process "$xrsim\MetaXRSimulator.exe" -WorkingDirectory $xrsim; Start-Sleep 10 }
 Copy-Item (Join-Path $root 'rpcs3-src\bin\rpcs3.exe') $inst -Force
 $env:ORDERUP_VR_REPLAY = (Resolve-Path $rec).Path
 $env:ORDERUP_VR_CHANNEL = 'beta'
