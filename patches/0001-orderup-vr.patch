@@ -12880,10 +12880,10 @@ index 000000000..772cfca06
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_live.inl b/rpcs3/Emu/Io/OrderUpVR_live.inl
 new file mode 100644
-index 000000000..315398d1b
+index 000000000..8a2f764ed
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_live.inl
-@@ -0,0 +1,893 @@
+@@ -0,0 +1,922 @@
 +// Order Up VR: live test stream (Experimental). While you play, the mod sends what happens straight to the developer's
 +// Sentry project, so testing needs no log zips:
 +//  - every line the mod logs and the 4-per-second track (head, hands, buttons, pointer, HUD), batched every second
@@ -12989,7 +12989,16 @@ index 000000000..315398d1b
 +	{
 +		if (!allowed()) return false;   // the gate, again, right before the network: nothing leaves without approval
 +		static HINTERNET ses = nullptr, con = nullptr;
-+		if (!ses) ses = WinHttpOpen(L"orderupvr-live/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
++		static int net_fails = 0;   // a connection that keeps failing: the other proxy setting is tried (automatic / the PC's default)
++		if (net_fails >= 2 && ses)
++		{
++			if (con) WinHttpCloseHandle(con);
++			WinHttpCloseHandle(ses);
++			con = ses = nullptr;
++		}
++		static bool use_default = false;
++		if (net_fails >= 2) { use_default = !use_default; net_fails = 0; }
++		if (!ses) ses = WinHttpOpen(L"orderupvr-live/1.0", use_default ? WINHTTP_ACCESS_TYPE_DEFAULT_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 +		if (ses && !con) con = WinHttpConnect(ses, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
 +		if (!con) return false;
 +		HINTERNET req = WinHttpOpenRequest(con, L"POST", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
@@ -13005,8 +13014,9 @@ index 000000000..315398d1b
 +			WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &len, WINHTTP_NO_HEADER_INDEX);
 +			ok = code >= 200 && code < 300;
 +			if (!ok) post_err = code;
++			else net_fails = 0;
 +		}
-+		else post_err = 100000 + GetLastError();
++		else { post_err = 100000 + GetLastError(); net_fails++; }
 +		WinHttpCloseHandle(req);
 +		return ok;
 +	}
@@ -13038,7 +13048,9 @@ index 000000000..315398d1b
 +	// published in the project's repository (testers.txt, one hash per line). No key, an unknown key, no internet, or the
 +	// Stable channel: nothing is ever sent. The keys themselves are never published; approving or removing a tester is an
 +	// edit of that list, no new release.
-+	inline std::atomic<int> approved{-1};   // -1 not checked yet / checking, 0 no, 1 yes
++	inline std::atomic<int> approved{-1};   // -1 not checked yet, -2 checking, 0 not confirmed (checked again later), 1 yes
++	inline std::atomic<u64> last_check{0};
++	inline std::atomic<int> checks{0};
 +
 +	std::string sha256_hex(const std::string& in)
 +	{
@@ -13059,10 +13071,19 @@ index 000000000..315398d1b
 +	}
 +
 +	// The approved list (https://raw.githubusercontent.com/ahmadhamed67/OrderUpVR/main/testers.txt)
++	std::string fetch_testers_via(DWORD access);
 +	std::string fetch_testers()
 +	{
++		// the automatic proxy first, then the PC's default (some setups refuse one of them)
++		std::string body = fetch_testers_via(WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY);
++		if (body.empty()) body = fetch_testers_via(WINHTTP_ACCESS_TYPE_DEFAULT_PROXY);
++		return body;
++	}
++
++	std::string fetch_testers_via(DWORD access)
++	{
 +		std::string body;
-+		HINTERNET ses = WinHttpOpen(L"orderupvr-live/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
++		HINTERNET ses = WinHttpOpen(L"orderupvr-live/1.0", access, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 +		if (!ses) return body;
 +		if (HINTERNET con = WinHttpConnect(ses, L"raw.githubusercontent.com", INTERNET_DEFAULT_HTTPS_PORT, 0))
 +		{
@@ -13095,6 +13116,10 @@ index 000000000..315398d1b
 +		int v = g.on.load();
 +		if (v >= 0) return v == 1;
 +		if (approved.load() == -2) return false;   // the check is running
++		// A key that could not be confirmed (no internet yet at the start, the list not reachable, or a tester approved
++		// while playing): checked again every 30 s for the whole session, never given up on, never sending meanwhile
++		if (approved.load() == 0 && GetTickCount64() - last_check >= 30000) approved = -1;
++		if (approved.load() == 0) return false;
 +		if (approved.load() == -1)
 +		{
 +			std::string key;
@@ -13135,6 +13160,7 @@ index 000000000..315398d1b
 +				approved = 0; g.on = 0; return false;
 +			}
 +			approved = -2;
++			last_check = GetTickCount64();
 +			std::thread([key]
 +			{
 +				const std::string mine = sha256_hex(key);
@@ -13153,7 +13179,10 @@ index 000000000..315398d1b
 +						p = e + 1;
 +					}
 +				}
++				const int c = ++checks;
++				if (!ok && c > 3 && c % 10) { last_check = GetTickCount64(); approved = 0; return; }   // (logged the first times, then every 10th)
 +				vr_log("Live stream: tester key %s... %s (approved list: %zu bytes)", mine.substr(0, 6).c_str(), ok ? "approved" : list.empty() ? "not checked: the approved list could not be read" : "not in the approved list", list.size());
++				last_check = GetTickCount64();
 +				approved = ok ? 1 : 0;
 +			}).detach();
 +			return false;

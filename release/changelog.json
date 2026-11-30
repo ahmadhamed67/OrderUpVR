@@ -1,4 +1,17 @@
-[
+﻿[
+  {
+    "version": "0.20.2",
+    "channel": "beta",
+    "date": "2026-11-30",
+    "simple": [
+      "Sharing with the developer no longer gives up for the whole session if the first check fails: it checks again every 30 seconds."
+    ],
+    "notes": [
+      "The approved-list check is retried every 30 s (the first check at the start can fail when the internet isn't ready yet); nothing is sent until approval is confirmed.",
+      "Sends and the list check also try the PC's default proxy setting when the automatic one keeps failing.",
+      "The log says each gate step (Live stream: ...); --ouvr-gate-test beta checks this PC's key end to end."
+    ]
+  },
   {
     "version": "0.20.1",
     "channel": "beta",
