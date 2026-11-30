@@ -1,5 +1,18 @@
 ﻿[
   {
+    "version": "0.20.3",
+    "channel": "beta",
+    "date": "2026-11-30",
+    "simple": [
+      "When a restaurant opens you're taken to your counter by yourself, as soon as the game's camera reaches the stations (no stick click needed).",
+      "You always stand on the cook's side of the stations, facing them, never out at the serving counter facing the dining room."
+    ],
+    "notes": [
+      "From your 30 Nov session: the first placement happened during the restaurant's opening camera (over the dining room) and stayed there until a stick click; a later recentre put you on the dining-room side of the stations because the side came from where the game's camera was.",
+      "Now: the first time the camera settles on a kitchen's stations you are placed at its counter (once per kitchen, not while holding food or in a menu); the chef's side comes from the kitchen's layout (dining tables and chairs on the other side; +z where the layout does not say; double kitchens keep the camera's side), with any turn needed to face the stations."
+    ]
+  },
+  {
     "version": "0.20.2",
     "channel": "beta",
     "date": "2026-11-30",

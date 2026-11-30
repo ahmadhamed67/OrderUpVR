@@ -573,10 +573,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..2f4e39905
+index 000000000..51afa301e
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,11084 @@
+@@ -0,0 +1,11117 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -1293,6 +1293,7 @@ index 000000000..2f4e39905
 +			bool hlock = false, hlock_renew = false;   // your height is kept between placements (a recentre never changes it)
 +			f32 hlock_y = 0.f;
 +			bool place_retry = false;   // placed before the game's floor was known: placed again once it is
++			u32 auto_row_pkg = 0;       // the kitchen whose stations you were placed at by yourself (once each)
 +			u64 place_retry_at = 0;
 +			bool snap_armed = true;
 +			f32 lower = 0.f;          // how far below the game camera the player stands (metres; right stick up/down)
@@ -2688,8 +2689,11 @@ index 000000000..2f4e39905
 +						xr.eye_off = {E.x, eye_u - cam_u, E.z};
 +						// turned so that the row's face (-N, from you to the counter) is straight ahead of you (only a sane turn:
 +						// the kitchen cameras look at their row nearly square on)
++						// (any turn: the chef's side comes from the kitchen's layout, so a camera looking back from the dining room
++						// turns you all the way round to face the stations)
 +						const f32 a = std::atan2(N.x, N.z);
-+						if (std::fabs(a) < 1.2f) { xr.player_yaw = xr.screen_yaw - a; xr.stand_turn = a; }
++						xr.player_yaw = xr.screen_yaw - a;
++						xr.stand_turn = a;
 +						step = std::sqrt(E.x * E.x + E.z * E.z);
 +						xr.stand_rule = 1;
 +						xr.stand_gap = xr.reach;
@@ -5253,6 +5257,7 @@ index 000000000..2f4e39905
 +			vec3 look{};                  // where the camera's centre meets the counter
 +			std::vector<std::pair<f32, const interior::inode*>> nodes;   // its stations, by how far along the row they are
 +			u32 pkg = 0;
++			vec3 chef{};   // the side of the row the chef works on (from the kitchen's layout; {} = not known)
 +		};
 +		bool find_station_row(const cam_info& cam, station_row& r)
 +		{
@@ -5262,6 +5267,15 @@ index 000000000..2f4e39905
 +			const interior::kitchen* kt = interior::pick(view_to_game(r.gv, {0.f, 0.f, -d}));
 +			if (!kt) return false;
 +			r.pkg = kt->pkg;
++			// The chef's side: from the layout (the dining room is on the other side); a kitchen with one row and no clear
++			// dining room is built like all the others (the chef on its +z side). A double kitchen (two rows): not known.
++			r.chef = interior::chef_side(*kt);
++			if (r.chef.x == 0.f && r.chef.z == 0.f)
++			{
++				int rows = 0;
++				for (const auto& k2 : interior::kitchens) rows += k2.pkg == kt->pkg;
++				if (rows == 1) r.chef = {0.f, 0.f, 1.f};
++			}
 +			r.top_y = kt->top_y;
 +			r.look = view_to_game(r.gv, {0.f, 0.f, -d});
 +			if (fw.y < -0.05f)
@@ -5314,7 +5328,10 @@ index 000000000..2f4e39905
 +			const vec3 sw = r.first + r.dir * s;   // (r.first is at the counter top's height, r.dir is level)
 +			const vec3 cw = view_to_game(r.gv, {0.f, 0.f, 0.f});
 +			vec3 nw = r.nrm;
-+			if (dot(nw, cw - sw) < 0.f) nw = nw * -1.f;
++			// you stand on the chef's side of the row (the kitchen's layout says which); only where it does not say, on the
++			// side the game's camera is on
++			if (r.chef.x != 0.f || r.chef.z != 0.f) { if (dot(nw, r.chef) < 0.f) nw = nw * -1.f; }
++			else if (dot(nw, cw - sw) < 0.f) nw = nw * -1.f;
 +			S = to_p(sw);
 +			look = to_p(r.look);
 +			vec3 n = to_p(sw + nw) - S;
@@ -5491,6 +5508,16 @@ index 000000000..2f4e39905
 +				{
 +					n.framed = fr;
 +					vr_log("Stations: the game's camera frames %s (%d of the %zu stations of kitchen %08x)", fr.c_str(), in_view, row.nodes.size(), row.pkg);
++				}
++				// Entering a restaurant the first placement happens during its opening camera (over the dining room): you were left
++				// where that camera looked until you clicked the stick (2026-11-30). The first time the game's camera settles on a
++				// kitchen's stations while you are not standing at that kitchen's row, you are placed there by yourself (once per kitchen).
++				if (in_view > 0 && (xr.stand_rule != 1 || xr.kit_pkg != row.pkg) && xr.auto_row_pkg != row.pkg && !xr.grab_active && !game_menu_open())
++				{
++					xr.auto_row_pkg = row.pkg;
++					xr.place_retry = true;
++					xr.place_retry_at = 0;
++					vr_log("Stand: the game's camera is at kitchen %08x's stations: you go to its counter", row.pkg);
 +				}
 +			}
 +
@@ -11475,6 +11502,12 @@ index 000000000..2f4e39905
 +						}
 +				}
 +				std::string why;
++				int dl = 0, dr = 0;
++				const vec3 cs = interior::chef_side(k, &dl, &dr);
++				char side[96];
++				std::snprintf(side, sizeof(side), " chef side z%+.0f (dining things %d/%d)", cs.z, dl, dr);
++				cams += side;
++				if (cs.x == 0.f && cs.z == 0.f) why += " chef-side-unknown";
 +				if (z1 - z0 > (x1 - x0) * 0.5f && z1 - z0 > 1.f) why += " stations-run-along-z(" + std::to_string(z1 - z0).substr(0, 4) + "u)";
 +				if (off_max * unit_stand > 0.8f) why += " stations-off-line(" + std::to_string(off_max * unit_stand).substr(0, 4) + "m)";
 +				if (counter_m < 0.70f || counter_m > 1.15f) why += " counter-height(" + std::to_string(counter_m).substr(0, 4) + "m)";
@@ -12693,10 +12726,10 @@ index 000000000..02bd4c5d3
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_interior.inl b/rpcs3/Emu/Io/OrderUpVR_interior.inl
 new file mode 100644
-index 000000000..772cfca06
+index 000000000..ccb1ccb87
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_interior.inl
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,211 @@
 +// Order Up VR: every kitchen's interior, read from the player's own game files at start-up (nothing is shipped).
 +//
 +// Each restaurant package in Chef.wad has a layout file: named placements (name, position, rotation, scale) in the
@@ -12857,6 +12890,36 @@ index 000000000..772cfca06
 +		if (kept && best == kept) { if (dist) *dist = bd; return best; }
 +		if (dist) *dist = bd;
 +		return bd < 6.f ? best : nullptr;
++	}
++
++	// Which side of a kitchen's station row the chef works on, from the kitchen's own layout (never from where the game's
++	// camera happens to be: a camera looking back from the pass put you on the dining room's side of the stations, at the
++	// serving counter, 2026-11-30). The dining room (its tables, chairs, booths, the door) is on the other side.
++	// Returns a level unit vector in game space pointing from the row to the chef's side, or {} when the layout does not say.
++	inline vec3 chef_side(const kitchen& k, int* dining_l = nullptr, int* dining_r = nullptr)
++	{
++		vec3 dv = k.line1 - k.line0;
++		dv.y = 0.f;
++		const f32 len = std::sqrt(dot(dv, dv));
++		if (len < 1e-3f) return {};
++		const vec3 dir = dv * (1.f / len), nrm{-dir.z, 0.f, dir.x};
++		const vec3 mid = (k.line0 + k.line1) * 0.5f;
++		int l = 0, r = 0;
++		for (const auto& nd : k.n)
++		{
++			const std::string& s = nd.lower;
++			if (s.find("table") == std::string::npos && s.find("chair") == std::string::npos && s.find("booth") == std::string::npos &&
++				s.find("stool") == std::string::npos && s.find("customer") == std::string::npos && s.find("diner") == std::string::npos) continue;
++			const vec3 d = nd.pos - mid;
++			if (d.x * d.x + d.z * d.z > 40.f * 40.f) continue;
++			const f32 sd = dot(d, nrm);
++			if (std::fabs(sd) < 0.5f) continue;   // (on the row itself: says nothing)
++			(sd > 0.f ? l : r)++;
++		}
++		if (dining_l) *dining_l = l;
++		if (dining_r) *dining_r = r;
++		if (l + r < 3 || std::max(l, r) < 2 * std::min(l, r) + 2) return {};   // not clear enough
++		return l > r ? nrm * -1.f : nrm;
 +	}
 +
 +	// The nearest named thing whose name has one of the words (and none of the excluded ones), within reach of the line
