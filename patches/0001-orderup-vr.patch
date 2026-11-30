@@ -573,10 +573,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..62d1bf89d
+index 000000000..2f4e39905
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,11073 @@
+@@ -0,0 +1,11084 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -11379,6 +11379,17 @@ index 000000000..62d1bf89d
 +		{
 +			// The tester gate without a tester key (this PC's config has none for the dev build): the Stable channel and
 +			// Experimental without an approved key must both stay off, and post() must refuse to send anything.
++			// "--ouvr-gate-test beta": the real decision for Experimental with this PC's key (as a game run makes it), waited for
++			if (argc >= 3 && std::string(argv[2]) == "beta")
++			{
++				g_log_hook = [](const char* line) { std::printf("%s\n", line); };
++				bool on = false;
++				for (int i = 0; i < 200 && !on && live::g.on.load() < 0; i++) { on = live::enabled("beta"); Sleep(100); }
++				on = live::allowed();
++				std::printf("experimental with this PC's key: %s\n", on ? "ON" : "off");
++				if (on) { live::log("info", "gate self-test", "mod"); live::flush_logs(); Sleep(4000); std::printf("sent %llu failed %llu\n", (unsigned long long)live::g.sent, (unsigned long long)live::g.failed); }
++				return on ? 0 : 1;
++			}
 +			const bool stable_off = !live::enabled("stable");
 +			const bool beta_off = !live::enabled("beta") && !live::allowed();
 +			const bool post_refused = !live::post("{}");
@@ -12869,10 +12880,10 @@ index 000000000..772cfca06
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_live.inl b/rpcs3/Emu/Io/OrderUpVR_live.inl
 new file mode 100644
-index 000000000..accac4189
+index 000000000..315398d1b
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_live.inl
-@@ -0,0 +1,883 @@
+@@ -0,0 +1,893 @@
 +// Order Up VR: live test stream (Experimental). While you play, the mod sends what happens straight to the developer's
 +// Sentry project, so testing needs no log zips:
 +//  - every line the mod logs and the 4-per-second track (head, hands, buttons, pointer, HUD), batched every second
@@ -12972,6 +12983,8 @@ index 000000000..accac4189
 +	// true only for an approved tester on Experimental (see THE GATE above)
 +	bool allowed() { return g.on.load() == 1; }
 +
++	inline std::atomic<u32> post_err{0};   // the last failed send: HTTP status, or 100000 + the Windows error
++
 +	bool post(const std::string& body)
 +	{
 +		if (!allowed()) return false;   // the gate, again, right before the network: nothing leaves without approval
@@ -12991,7 +13004,9 @@ index 000000000..accac4189
 +			DWORD code = 0, len = sizeof(code);
 +			WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &len, WINHTTP_NO_HEADER_INDEX);
 +			ok = code >= 200 && code < 300;
++			if (!ok) post_err = code;
 +		}
++		else post_err = 100000 + GetLastError();
 +		WinHttpCloseHandle(req);
 +		return ok;
 +	}
@@ -13010,7 +13025,7 @@ index 000000000..accac4189
 +				g.posting = 1;
 +			}
 +			if (post(env)) g.sent++;
-+			else if (!post(env)) g.failed++;   // one retry
++			else if (!post(env) && g.failed++ < 3) vr_log("Live stream: a send failed (%u, %zu bytes)", post_err.load(), env.size());   // one retry
 +			g.posting = 0;
 +		}
 +	}
@@ -13114,7 +13129,11 @@ index 000000000..accac4189
 +						std::fclose(f);
 +						break;
 +					}
-+			if (key.size() < 8) { approved = 0; g.on = 0; return false; }
++			if (key.size() < 8)
++			{
++				vr_log("Live stream: off (%s)", channel != "beta" ? "not the Experimental channel" : "no tester key on this PC for this Windows user");
++				approved = 0; g.on = 0; return false;
++			}
 +			approved = -2;
 +			std::thread([key]
 +			{
@@ -13134,6 +13153,7 @@ index 000000000..accac4189
 +						p = e + 1;
 +					}
 +				}
++				vr_log("Live stream: tester key %s... %s (approved list: %zu bytes)", mine.substr(0, 6).c_str(), ok ? "approved" : list.empty() ? "not checked: the approved list could not be read" : "not in the approved list", list.size());
 +				approved = ok ? 1 : 0;
 +			}).detach();
 +			return false;
@@ -13143,6 +13163,7 @@ index 000000000..accac4189
 +		QueryPerformanceCounter(&pc);
 +		g.session = hex(GetTickCount64() ^ (u64{GetCurrentProcessId()} << 40), static_cast<u64>(pc.QuadPart) * 0x9e3779b97f4a7c15ull);
 +		g.on = on ? 1 : 0;
++		vr_log("Live stream: %s", on ? "on (approved tester, Experimental)" : "off");
 +		if (on) { g.th = std::thread(sender); g.th.detach(); g_log_hook = [](const char* line) { log("info", line, "mod"); state_line(line); }; start_tap(); }
 +		// The lines logged before now (the start-up, the comfort settings, the first height): sent with when they were logged
 +		std::vector<std::pair<u64, std::string>> early;
