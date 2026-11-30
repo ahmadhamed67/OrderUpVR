@@ -33,7 +33,10 @@ switch ($Cmd) {
         $env:ORDERUP_VR_MODVERSION = 'sim'
         $env:ORDERUP_VR_CHANNEL = 'beta'
         foreach ($kv in $A.Split(';') | Where-Object { $_ }) { $k, $v = $kv.Split('='); Set-Item "env:$k" $v }
-        Start-Process (Join-Path $inst 'rpcs3.exe') -ArgumentList '--no-gui', '"C:\Emulator\Games\Order Up!! (Europe) (En,Fr,De,Es,It)\PS3_GAME\USRDIR\EBOOT.BIN"' -WorkingDirectory $inst -WindowStyle Minimized
+        # (SAVESTATE=<file> among the variables: start straight at that saved moment)
+        $boot = if ($env:SAVESTATE) { @('--no-gui', '--savestate', ('"' + $env:SAVESTATE + '"')) } else { @('--no-gui', '"C:\Emulator\Games\Order Up!! (Europe) (En,Fr,De,Es,It)\PS3_GAME\USRDIR\EBOOT.BIN"') }
+        Remove-Item env:SAVESTATE -ErrorAction SilentlyContinue
+        Start-Process (Join-Path $inst 'rpcs3.exe') -ArgumentList $boot -WorkingDirectory $inst -WindowStyle Minimized
         'started'
     }
     'look' { $A = $A -replace '^m', '-'; $B = $B -replace '^m', '-'; $C = $C -replace '^m', '-'; $D = $D -replace '^m', '-'; $s = Get-S; $s[0] = $A; $s[1] = $B; if ($C) { $s[2] = $C }; if ($D) { $s[3] = $D }; Set-S $s; 'ok' }

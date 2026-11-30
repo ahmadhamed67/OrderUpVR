@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.20.0",
+    "channel": "beta",
+    "date": "2026-11-30",
+    "simple": [
+      "Your body is your profile's chef, read straight from the game (also in the competition, which forces the male chef).",
+      "The competition kitchen has two rows of stations: you now stand at the row you cook at, not on a line across both.",
+      "Testers: each session's head, hand and button movements are recorded and sent at the start of the next session, so problems can be replayed exactly on the developer's PC without asking you to play again.",
+      "A short summary of each session is sent every 2 minutes (grabs that reached food, placements, restaurants, crashes)."
+    ],
+    "notes": [
+      "Game state from the EBOOT (docs/GAME_STATE.md): store *(0x36acb8) key 0xd2033970 Is_Male_Chef; World=*(*(0x36b430)+0xc), restaurant name *(W+0x30), competition byte W+0x459. 838 script natives mapped.",
+      "Recording: every xrLocateSpace/xrLocateViews/xrGetActionState* goes through OrderUpVR_rec.inl (record to log/ouvr_rec.bin for testers; ORDERUP_VR_REPLAY=<file> replays). Format self-test --ouvr-rec-test passes.",
+      "Interior: kitchens with several station rows are split per row (z gap > 1.2 u). Offline test --ouvr-kitchens: 9 rows in 8 kitchens, all pass (counter 0.93-0.99 m standing).",
+      "Not done: calling the game's pick-up/drop natives from each hand (they take script tables); grabbing still drives the game's own pointer onto the food at your hand."
+    ]
+  },
+  {
     "version": "0.19.1",
     "channel": "beta",
     "date": "2026-11-24",

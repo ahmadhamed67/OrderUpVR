@@ -1,0 +1,10 @@
+# Starts at the kitchen1 savestate: placement, height, reach, no crash
+boot kitchen1
+until Recentred: 90
+wait 10
+expect Stand: at the counter
+forbid the game camera is at your eyes
+shot kitchen
+io PTR:0.5,0.6;BTN:1;WAIT:1500;BTN:0;WAIT:500
+wait 5
+stop

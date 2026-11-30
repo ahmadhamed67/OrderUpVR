@@ -573,10 +573,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..d54c68b10
+index 000000000..53370295d
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,10844 @@
+@@ -0,0 +1,11062 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -706,6 +706,8 @@ index 000000000..d54c68b10
 +			std::fputc('\n', g_log);
 +			std::fflush(g_log);
 +		}
++
++#include "OrderUpVR_rec.inl"
 +
 +		// ----------------------------------------------------------------- math
 +		struct vec3 { f32 x, y, z; };
@@ -1566,7 +1568,14 @@ index 000000000..d54c68b10
 +			return path;
 +		}
 +
++		XrAction make_action_(xr_state& xr, const char* name, XrActionType type, bool per_hand);
 +		XrAction make_action(xr_state& xr, const char* name, XrActionType type, bool per_hand)
++		{
++			const XrAction a = make_action_(xr, name, type, per_hand);
++			rec::name(reinterpret_cast<u64>(a), name);   // (the recording names each action, the same in every session)
++			return a;
++		}
++		XrAction make_action_(xr_state& xr, const char* name, XrActionType type, bool per_hand)
 +		{
 +			XrActionCreateInfo info{XR_TYPE_ACTION_CREATE_INFO};
 +			std::snprintf(info.actionName, sizeof(info.actionName), "%s", name);
@@ -1807,7 +1816,13 @@ index 000000000..d54c68b10
 +				if (!xr_ok(xr, xrCreateActionSpace(xr.session, &info, &xr.aim_space[hand]), "xrCreateActionSpace")) return false;
 +				info.action = xr.grip_pose;
 +				if (!xr_ok(xr, xrCreateActionSpace(xr.session, &info, &xr.grip_space[hand]), "xrCreateActionSpace(grip)")) return false;
++				rec::name(reinterpret_cast<u64>(xr.aim_space[hand]), hand ? "aimR" : "aimL");
++				rec::name(reinterpret_cast<u64>(xr.grip_space[hand]), hand ? "gripR" : "gripL");
 +			}
++			rec::name(reinterpret_cast<u64>(xr.view_space), "view");
++			rec::name(reinterpret_cast<u64>(xr.stage_space), "stage");
++			rec::hand_path[0] = xr.hand_path[0];
++			rec::hand_path[1] = xr.hand_path[1];
 +
 +			XrSessionActionSetsAttachInfo attach{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
 +			attach.countActionSets = 1;
@@ -2700,6 +2715,8 @@ index 000000000..d54c68b10
 +					static const char* rules[5] = {"", "the chef's eyes", "your real eyes over your floor", "seated at the counter", "over the game's counter"};
 +					static const char* floors[3] = {"guessed", "from the headset", "your hand touched it"};
 +					static const char* stands[4] = {"", "at the kitchen's station row", "at the camera's look point", "towards the camera's look point"};
++					live::note_count("placements");
++					{ char hb[96]; std::snprintf(hb, sizeof(hb), "%.2fm_%s_rule%d", eye_m, xr.comfort.seated ? "seated" : "standing", xr.stand_rule); live::note_last("place", hb); }
 +					vr_log("Recentred: %s, %.3f m per unit (your eyes %.2f m%s, floor %s); camera %.2f units up, your eyes %.2f units up (%s, %.2f m over the game's floor), "
 +						"%.2f m forward, %s (%.2f m from it, turned %.0f deg), counter %.2f m under your eyes; kitchen %08x %s",
 +						xr.comfort.seated ? "seated" : "standing", u, eye_m, real_floor ? "" : " = the chef's", floors[std::clamp(xr.floor_src, 0, 2)], cam_u, eye_u,
@@ -4401,6 +4418,69 @@ index 000000000..d54c68b10
 +
 +		struct chef_gpu_vertex { f32 p[3]; f32 n[3]; f32 uv[2]; };
 +
++		// ---- The game's own state, read from its memory (found in the EBOOT, BLES01470; see docs/GAME_STATE.md):
++		//  - its key/value store: *(0x36acb8) is a circular list (node +0 next, +4 item); item +0xc key hash, +0x14 "inline"
++		//    flag, value at +0x15 (inline) or *(item+0x18). The chef: key 0xd2033970 ("Is_Male_Chef"), a byte, non-zero = male
++		//    (IsMaleChef 0xca900, GetIsMaleChef 0x5f62c; ForceMaleChef 0xca988 sets it to 1, the competition calls it).
++		//  - the world: W = *(*(0x36b430) + 0xc); the restaurant's name: *(W + 0x30) (GetCurrentRestaurantName 0x36d68);
++		//    competition mode: byte W + 0x459 (CompetitionMode 0xc6dcc / SetCompetitionMode 0xc6db4).
++		struct game_state { bool ok = false, chef_known = false, male = false, competition = false; std::string restaurant; };
++
++		u32 be32_at(u32 a, bool& ok)
++		{
++			if (!a || !vm::check_addr(a, vm::page_readable, 4)) { ok = false; return 0; }
++			const u8* p = static_cast<const u8*>(vm::base(a));
++			return static_cast<u32>(p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]);
++		}
++
++		// the value's address for a key in the game's store, or 0
++		u32 store_value(u32 key)
++		{
++			bool ok = true;
++			const u32 head = be32_at(0x36acb8, ok);
++			if (!ok || !head) return 0;
++			u32 n = be32_at(head, ok);
++			for (int guard = 0; ok && n && n != head && guard < 4096; guard++)
++			{
++				const u32 item = be32_at(n + 4, ok);
++				if (!ok) break;
++				if (item && be32_at(item + 0xc, ok) == key && ok)
++				{
++					if (!vm::check_addr(item + 0x14)) return 0;
++					const u8 inl = *static_cast<const u8*>(vm::base(item + 0x14));
++					return inl ? be32_at(item + 0x18, ok) : item + 0x15;
++				}
++				n = be32_at(n, ok);
++			}
++			return 0;
++		}
++
++		game_state game_state_now()
++		{
++			game_state s;
++			if (!g_game_known || Emu.IsStopped()) return s;
++			bool ok = true;
++			if (const u32 v = store_value(0xd2033970); v && vm::check_addr(v))
++			{
++				s.chef_known = true;
++				s.male = *static_cast<const u8*>(vm::base(v)) != 0;
++			}
++			const u32 r = be32_at(0x36b430, ok);
++			const u32 w = ok ? be32_at(r + 0xc, ok) : 0;
++			if (ok && w)
++			{
++				if (vm::check_addr(w + 0x459)) s.competition = *static_cast<const u8*>(vm::base(w + 0x459)) != 0;
++				const u32 name = be32_at(w + 0x30, ok);
++				if (ok && name && vm::check_addr(name, vm::page_readable, 1))
++				{
++					const char* c = static_cast<const char*>(vm::base(name));
++					for (int i = 0; i < 48 && vm::check_addr(name + i) && c[i] >= 32 && c[i] < 127; i++) s.restaurant += c[i];
++				}
++			}
++			s.ok = true;
++			return s;
++		}
++
 +		// Once per headset frame: load (in the background), upload, and pose the chef to your head and hands.
 +		void chef_tick(xr_state& xr)
 +		{
@@ -4408,12 +4488,34 @@ index 000000000..d54c68b10
 +			auto& g = g_gfx;
 +			c.posed = false;
 +			if (xr.live3d) chef_detect_tick();   // never on menus: the load menu shows the default (male) chef
-+			// Your body is your profile's chef once the game has shown it (a female profile gives a female body); until then
-+			// (main menu, lobby) the menu chef from the launcher
-+			// Your body is the chef YOU chose (quick setup / launcher): the game's video memory holds whichever chef models a scene
-+			// needs (the competition's arena loads the male model with a female profile, 2026-11-24 15:12), so reading it gave
-+			// the wrong body. The detection still runs and is logged, but it no longer decides.
-+			const int want = !xr.comfort.body ? -1 : (xr.comfort.menu_female ? 1 : 0);
++			// Your body is your profile's chef, read from the game itself (its "Is_Male_Chef" value, game_state_now()). The
++			// competition forces the male chef (the game's ForceMaleChef), so the value is taken from outside the competition
++			// and kept through it. Until a profile is loaded: the chef you chose in the quick setup.
++			const game_state gs = game_state_now();
++			static int profile_chef = -1;   // 0 male, 1 female, -1 not read yet
++			if (gs.ok && gs.chef_known && !gs.competition && !gs.restaurant.empty() && profile_chef != (gs.male ? 0 : 1))
++			{
++				profile_chef = gs.male ? 0 : 1;
++				vr_log("Chef: your profile's chef is %s (the game's Is_Male_Chef)", gs.male ? "male" : "female");
++				live::note_last("chef", gs.male ? "male" : "female");
++			}
++			{
++				static std::string last_r;
++				static int last_c = -1;
++				if (gs.ok && gs.restaurant != last_r)
++				{
++					last_r = gs.restaurant;
++					vr_log("Game: restaurant %s", last_r.empty() ? "(none)" : last_r.c_str());
++					if (!last_r.empty()) { live::note_last("restaurant", last_r); live::note_count("restaurants_entered"); }
++				}
++				if (gs.ok && last_c != static_cast<int>(gs.competition))
++				{
++					last_c = gs.competition;
++					vr_log("Game: competition mode %s", gs.competition ? "on" : "off");
++					if (gs.competition) live::note_count("competitions");
++				}
++			}
++			const int want = !xr.comfort.body ? -1 : profile_chef >= 0 ? profile_chef : (xr.comfort.menu_female ? 1 : 0);
 +			if (want >= 0) xr.comfort.female = want == 1;   // the simple body too (proportions, neckerchief)
 +			if (want < 0 || !g.cvs || c.state == 1) return;
 +			if (want != c.which)
@@ -6613,9 +6715,14 @@ index 000000000..d54c68b10
 +
 +		}
 +
++		// The session is recorded for testers whose live test stream is on (their data is already shared with the developer)
++		bool rec_wanted(xr_state& xr) { return live::enabled(xr.channel); }
++
 +		void update_input(xr_state& xr, XrTime time, f32 dt)
 +		{
 +			pointer_state out;
++			// (a new frame of the session recording, or of the replay: before anything is asked of OpenXR)
++			rec::begin_frame(fs::get_log_dir(), rec_wanted(xr));
 +
 +			// Head pose (used to place the screen)
 +			XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
@@ -7650,6 +7757,7 @@ index 000000000..d54c68b10
 +					if (xr.hold_now != xr.hold_prev)
 +					{
 +						vr_log("Grab: %s (hand %s, pointer %.2f %.2f%s)", xr.hold_now ? "picked up" : "let go", hand ? "right" : "left", out.x, out.y, out.on_screen ? "" : ", off screen");
++				if (xr.hold_now) live::note_count("grabs");
 +						buzz(xr, hand, xr.hold_now ? 0.6f : 0.35f, xr.hold_now ? 150 : 100);
 +						xr.hold_prev = xr.hold_now;
 +					}
@@ -8436,6 +8544,13 @@ index 000000000..d54c68b10
 +					};
 +					const auto rdf = [](u32 a) { return std::bit_cast<f32>(_byteswap_ulong(*static_cast<const u32*>(vm::base(a)))); };
 +					std::string line;
++					// <folder>/save: stop the game into a savestate (RPCS3's own, in its savestates folder), so the test runner can
++					// later start straight at this moment (a kitchen, the competition) instead of playing there every time
++					if (take("save", line))
++					{
++						vr_log("Simulator: saving a savestate here and stopping");
++						Emu.CallFromMainThread([]() { Emu.Kill(false, true); });
++					}
 +					if (take("peek", line))
 +					{
 +						u32 a = 0, n = 0;
@@ -8576,6 +8691,14 @@ index 000000000..d54c68b10
 +				g_stop = was_stop;
 +			}
 +			destroy(xr);
++			// the session's summary, with its recording (testers only: the recording exists only when the live stream is on)
++			{
++				const bool had = rec::recording;
++				rec::close();
++				// (kept as ouvr_rec_last.bin and sent at the start of the next session, in the background: closing stays instant)
++				if (had) MoveFileExA(rec::out_path.c_str(), (fs::get_log_dir() + "ouvr_rec_last.bin").c_str(), MOVEFILE_REPLACE_EXISTING);
++				live::send_summary(true, std::string());
++			}
 +			vr_log("Order Up VR stopped");
 +		}
 +	}
@@ -8872,6 +8995,11 @@ index 000000000..d54c68b10
 +					vr_log("Grab: %zu parts in your hand (%s, %.0f cm from your hand, at %.2f %.2f on the game's screen, %.2f units from its camera)", s.held.size(),
 +						how == 1 ? "touched" : how == 2 ? "seen behind your hand" : "under the game's pointer", std::sqrt(dot(dh, dh)) * unit_m * 100.f,
 +						best->nx, best->ny, -o.z);
++					{
++						// (the summary: how many grabs found food at the hand, and how far the food was otherwise)
++						const f32 cm = std::sqrt(dot(dh, dh)) * unit_m * 100.f;
++						live::note_count(cm < 30.f ? "grab_food_at_hand" : cm < 80.f ? "grab_food_near" : "grab_food_far");
++					}
 +					s.hold_picked = true;
 +					s.grab_state = 1;
 +					s.grab_nx = best->nx;
@@ -11247,6 +11375,96 @@ index 000000000..d54c68b10
 +			std::fclose(out);
 +			return 0;
 +		}
++		if (cmd == "--ouvr-rec-test" && argc >= 3)
++		{
++			// The session recording's file format: writes 3 frames as the recorder does, reads them back as the replay does,
++			// and compares (<scratch folder>). Prints PASS or FAIL.
++			std::string dir = argv[2];
++			if (dir.back() != '/' && dir.back() != '\\') dir += '\\';
++			rec::begin_frame(dir, true);
++			for (int f = 0; f < 3; f++)
++			{
++				const u32 fl = 15;
++				f32 pose[13] = {0.1f * f, 1.6f, -0.2f, 0.f, 0.f, 0.f, 1.f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f};
++				u8 b[56];
++				std::memcpy(b, &fl, 4); std::memcpy(b + 4, pose, 52);
++				rec::put("gripR-", 2, b, 56);
++				const f32 trig = 0.25f * f, stick[2] = {0.5f, -0.5f};
++				rec::put("trigger_valueR", 3, &trig, 4);
++				rec::put("stickL", 5, stick, 8);
++				Sleep(20);
++				rec::begin_frame(dir, true);
++			}
++			rec::close();
++			rec::play.clear();
++			const bool ok = rec::load(dir + "ouvr_rec.bin") && rec::play.size() == 3 && rec::play[2].v.count("gripR-") && std::fabs(rec::play[2].v["gripR-"].f[0] - 0.2f) < 1e-6f &&
++				rec::play[2].v["gripR-"].f[12] == 6.f && rec::play[1].v["trigger_valueR"].f[0] == 0.25f && rec::play[0].v["stickL"].f[1] == -0.5f && rec::play[2].t > rec::play[0].t;
++			std::printf("%s: %zu frames read back\n", ok ? "PASS" : "FAIL", rec::play.size());
++			return ok ? 0 : 1;
++		}
++		if (cmd == "--ouvr-kitchens" && argc >= 4)
++		{
++			// Placement test over every kitchen in the player's game files (no game run): <USRDIR\> <report.txt>. For each
++			// kitchen: its stations' line, the counter's height for a standing and a seated player, how far each station is
++			// from where you stand, and where its cameras are. FAIL lines are kitchens where the mod's placement rules cannot
++			// work as they are (the stations not on one line along x, a counter too high or low, cameras on both sides).
++			std::string dir = argv[2];
++			if (dir.back() != '/' && dir.back() != '\\') dir += '\\';
++			interior::load_all(dir);
++			std::FILE* out = std::fopen(argv[3], "w");
++			if (!out) return 3;
++			int fails = 0, n = 0;
++			const f32 unit_stand = 1.6f / chef_eye_u;   // m per unit: the chef's eyes are a 1.6 m standing player's eyes
++			for (const auto& k : interior::kitchens)
++			{
++				n++;
++				f32 x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
++				int st = 0;
++				const f32 rowz = (k.line0.z + k.line1.z) * 0.5f;
++				const auto in_row = [&](const interior::inode& nd) { return interior::is_station(nd.lower) && std::fabs(nd.pos.z - rowz) <= 1.2f; };
++				for (const auto& nd : k.n)
++					if (in_row(nd)) { st++; x0 = std::min(x0, nd.pos.x); x1 = std::max(x1, nd.pos.x); z0 = std::min(z0, nd.pos.z); z1 = std::max(z1, nd.pos.z); }
++				const f32 counter_u = k.top_y - k.floor_y;
++				const f32 counter_m = counter_u * unit_stand;                       // standing: the kitchen's own size
++				const f32 under_eyes_m = (chef_eye_u - counter_u) * unit_stand;     // seated or standing: counter below the eyes
++				// the line the mod uses (along x through the end stations) and how far each station is from it
++				const vec3 a = k.line0, b = k.line1;
++				vec3 dv = b - a; dv.y = 0.f;
++				const f32 len = std::sqrt(dot(dv, dv));
++				f32 off_max = 0.f;
++				if (len > 1e-3f)
++				{
++					const vec3 dir = dv * (1.f / len), nrm{-dir.z, 0.f, dir.x};
++					for (const auto& nd : k.n)
++						if (in_row(nd)) off_max = std::max(off_max, std::fabs(dot(nd.pos - a, nrm)));
++				}
++				// cameras: which side of the line they are on
++				int cam_l = 0, cam_r = 0;
++				std::string cams;
++				if (len > 1e-3f)
++				{
++					const vec3 dir = dv * (1.f / len), nrm{-dir.z, 0.f, dir.x};
++					for (const auto& nd : k.n)
++						if (nd.lower.find("cam") != std::string::npos && nd.lower.find("camera_shake") == std::string::npos)
++						{
++							const f32 sd = dot(nd.pos - a, nrm);
++							(sd >= 0.f ? cam_l : cam_r)++;
++							if (cams.size() < 160) cams += " " + nd.name;
++						}
++				}
++				std::string why;
++				if (z1 - z0 > (x1 - x0) * 0.5f && z1 - z0 > 1.f) why += " stations-run-along-z(" + std::to_string(z1 - z0).substr(0, 4) + "u)";
++				if (off_max * unit_stand > 0.8f) why += " stations-off-line(" + std::to_string(off_max * unit_stand).substr(0, 4) + "m)";
++				if (counter_m < 0.70f || counter_m > 1.15f) why += " counter-height(" + std::to_string(counter_m).substr(0, 4) + "m)";
++				if (cam_l && cam_r) why += " cameras-both-sides(" + std::to_string(cam_l) + "/" + std::to_string(cam_r) + ")";
++				if (!why.empty()) fails++;
++				std::fprintf(out, "%s %08x stations %d (line %.1f u, x %.1f..%.1f z %.1f..%.1f), counter %.2f m standing, %.2f m under the eyes,%s\n      cams:%s\n",
++					why.empty() ? "PASS" : "FAIL", k.pkg, st, len, x0, x1, z0, z1, counter_m, under_eyes_m, why.empty() ? "" : why.c_str(), cams.c_str());
++			}
++			std::fprintf(out, "%d kitchens, %d need a different placement rule\n", n, fails);
++			std::fclose(out);
++			return 0;
++		}
 +		if (cmd == "--ouvr-cards" && argc >= 3)
 +		{
 +			// Draws every headset card to PNG files in a folder, to look at the design without a headset
@@ -12453,10 +12671,10 @@ index 000000000..02bd4c5d3
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_interior.inl b/rpcs3/Emu/Io/OrderUpVR_interior.inl
 new file mode 100644
-index 000000000..e7b3d4dc4
+index 000000000..772cfca06
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_interior.inl
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,181 @@
 +// Order Up VR: every kitchen's interior, read from the player's own game files at start-up (nothing is shipped).
 +//
 +// Each restaurant package in Chef.wad has a layout file: named placements (name, position, rotation, scale) in the
@@ -12527,31 +12745,48 @@ index 000000000..e7b3d4dc4
 +					for (char& c : nd.lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 +					k.n.push_back(std::move(nd));
 +				}
-+				// a kitchen: its stations on a line
-+				f32 x0 = 1e9f, x1 = -1e9f;
-+				vec3 a{}, b{};
++				// a kitchen: its stations on a line. Some kitchens have two rows of stations (6ce6f2f7: 12 stations at z -2.4
++				// and z 1.3, the competition's double kitchen): each row is its own line (a "kitchen" entry each, the same
++				// package), so you stand at the row the camera looks at, never on a diagonal across both.
++				std::vector<f32> zs;
 +				for (const auto& nd : k.n)
++					if (is_station(nd.lower)) zs.push_back(nd.pos.z);
++				std::sort(zs.begin(), zs.end());
++				std::vector<std::pair<f32, f32>> rows;   // z ranges, split where the stations are more than 1.2 units apart in z
++				for (const f32 z : zs)
 +				{
-+					if (!is_station(nd.lower) || nd.lower == "cutting_area2" || nd.lower == "fryer2") continue;
-+					k.stations++;
-+					if (nd.pos.x < x0) { x0 = nd.pos.x; a = nd.pos; }
-+					if (nd.pos.x > x1) { x1 = nd.pos.x; b = nd.pos; }
++					if (rows.empty() || z - rows.back().second > 1.2f) rows.push_back({z, z});
++					else rows.back().second = z;
 +				}
-+				if (k.stations < 2) continue;
-+				k.line0 = a; k.line1 = b;
-+				for (const auto& nd : k.n)
-+					if (nd.lower.find("kitchen_floor") != std::string::npos || nd.lower.find("kitchenfloor") != std::string::npos) { k.floor_y = nd.pos.y; break; }
-+				// the counter top nearest the station line (its height is the counter's)
-+				f32 best = 1e9f;
-+				const vec3 mid = (a + b) * 0.5f;
-+				for (const auto& nd : k.n)
++				for (const auto& [rz0, rz1] : rows)
 +				{
-+					if (nd.lower.find("countertop") == std::string::npos && nd.lower.find("counter_top") == std::string::npos) continue;
-+					const vec3 d = nd.pos - mid;
-+					const f32 dd = d.x * d.x + d.z * d.z;
-+					if (dd < best && nd.pos.y > k.floor_y + 0.3f && nd.pos.y < k.floor_y + 1.6f) { best = dd; k.top_y = nd.pos.y; }
++					kitchen kr = k;
++					f32 x0 = 1e9f, x1 = -1e9f;
++					vec3 a{}, b{};
++					for (const auto& nd : kr.n)
++					{
++						if (!is_station(nd.lower) || nd.lower == "cutting_area2" || nd.lower == "fryer2") continue;
++						if (nd.pos.z < rz0 - 0.01f || nd.pos.z > rz1 + 0.01f) continue;
++						kr.stations++;
++						if (nd.pos.x < x0) { x0 = nd.pos.x; a = nd.pos; }
++						if (nd.pos.x > x1) { x1 = nd.pos.x; b = nd.pos; }
++					}
++					if (kr.stations < 2) continue;
++					kr.line0 = a; kr.line1 = b;
++					for (const auto& nd : kr.n)
++						if (nd.lower.find("kitchen_floor") != std::string::npos || nd.lower.find("kitchenfloor") != std::string::npos) { kr.floor_y = nd.pos.y; break; }
++					// the counter top nearest the station line (its height is the counter's)
++					f32 best = 1e9f;
++					const vec3 mid = (a + b) * 0.5f;
++					for (const auto& nd : kr.n)
++					{
++						if (nd.lower.find("countertop") == std::string::npos && nd.lower.find("counter_top") == std::string::npos) continue;
++						const vec3 d = nd.pos - mid;
++						const f32 dd = d.x * d.x + d.z * d.z;
++						if (dd < best && nd.pos.y > kr.floor_y + 0.3f && nd.pos.y < kr.floor_y + 1.6f) { best = dd; kr.top_y = nd.pos.y; }
++					}
++					out.push_back(std::move(kr));
 +				}
-+				out.push_back(std::move(k));
 +			}
 +		}
 +		for (const auto& k : out)
@@ -12623,10 +12858,10 @@ index 000000000..e7b3d4dc4
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_live.inl b/rpcs3/Emu/Io/OrderUpVR_live.inl
 new file mode 100644
-index 000000000..3bc7941f0
+index 000000000..38839e882
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_live.inl
-@@ -0,0 +1,783 @@
+@@ -0,0 +1,868 @@
 +// Order Up VR: live test stream (Experimental). While you play, the mod sends what happens straight to the developer's
 +// Sentry project, so testing needs no log zips:
 +//  - every line the mod logs and the 4-per-second track (head, hands, buttons, pointer, HUD), batched every second
@@ -12658,6 +12893,7 @@ index 000000000..3bc7941f0
 +		std::atomic<int> posting{0};      // the sender is sending an envelope right now
 +		std::string session;              // this run's id (Sentry trace id)
 +		u64 last_flush = 0, last_frame = 0, frames = 0, sent = 0, failed = 0;
++		u64 started = GetTickCount64(), last_summary = 0;
 +		std::atomic<bool> want_frame{false};
 +		u64 want_since = 0;
 +		std::string last_track;   // the newest track line, sent with every picture
@@ -12961,6 +13197,81 @@ index 000000000..3bc7941f0
 +		}
 +		for (auto& e : pending) post(e);
 +		post(env);
++	}
++
++	// ---- The session summary: one small event with the numbers that say how the session went (instead of searching the
++	// raw logs), counted while it runs by note_*() and sent every 2 minutes and at the end, with the session recording
++	// (compressed) attached at the end
++	struct summary_t
++	{
++		std::mutex m;
++		std::map<std::string, u64> count;          // grabs, grabs_near (food within 30 cm of the hand), presses, recentres...
++		std::map<std::string, std::string> last;   // kitchen, mode, chef, height...
++		std::set<std::string> kitchens;
++	};
++	inline summary_t sum;
++	void note_count(const char* k, u64 n = 1) { std::lock_guard l(sum.m); sum.count[k] += n; }
++	void note_last(const char* k, const std::string& v) { std::lock_guard l(sum.m); sum.last[k] = v; if (!std::strcmp(k, "kitchen")) sum.kitchens.insert(v); }
++
++	std::string summary_text()
++	{
++		std::lock_guard l(sum.m);
++		std::string t = "minutes=" + std::to_string((GetTickCount64() - g.started) / 60000);
++		for (const auto& [k, v] : sum.count) t += " " + k + "=" + std::to_string(v);
++		for (const auto& [k, v] : sum.last) t += " " + k + "=" + v;
++		t += " kitchens=" + std::to_string(sum.kitchens.size());
++		return t;
++	}
++
++	void send_summary(bool final_one, const std::string& rec_path)
++	{
++		if (g.on.load() != 1) return;
++		std::string att, att_name;
++		if (!rec_path.empty())
++		{
++			if (std::FILE* f = std::fopen(rec_path.c_str(), "rb"))
++			{
++				std::string raw;
++				std::fseek(f, 0, SEEK_END);
++				raw.resize(static_cast<usz>(std::max<long>(std::ftell(f), 0)));
++				std::fseek(f, 0, SEEK_SET);
++				raw.resize(std::fread(raw.data(), 1, raw.size(), f));
++				std::fclose(f);
++				uLongf n = compressBound(static_cast<uLong>(raw.size()));
++				att.resize(n);
++				if (!raw.empty() && compress2(reinterpret_cast<Bytef*>(att.data()), &n, reinterpret_cast<const Bytef*>(raw.data()), static_cast<uLong>(raw.size()), 6) == Z_OK && n < 18u * 1024 * 1024)
++				{ att.resize(n); att_name = "ouvr_rec.bin.z"; }
++				else att.clear();
++			}
++		}
++		const std::string text = summary_text() + (att.empty() ? "" : " recording=" + std::to_string(att.size() / 1024) + "KB");
++		char ts[32];
++		std::snprintf(ts, sizeof(ts), "%.3f", now_s());
++		const std::string id = hex(GetTickCount64() * 0x9e3779b97f4a7c15ull ^ 0x5a11, g.frames * 2654435761ull ^ 0x77);
++		const std::string ev = std::string("{\"event_id\":\"") + id + "\",\"timestamp\":" + ts + ",\"platform\":\"native\",\"level\":\"info\",\"logger\":\"summary\","
++			"\"message\":{\"formatted\":\"" + esc(std::string(final_one ? "summary (end): " : att.empty() ? "summary: " : "recording of the previous session: ") + text) + "\"},"
++			"\"tags\":{\"session\":\"" + g.session + "\",\"kind\":\"summary\"},"
++			"\"contexts\":{\"trace\":{\"trace_id\":\"" + g.session + "\",\"span_id\":\"" + id.substr(0, 16) + "\"}},"
++			"\"fingerprint\":[\"summary\"]}";
++		std::string env = "{\"event_id\":\"" + id + "\"}\n{\"type\":\"event\",\"length\":" + std::to_string(ev.size()) + "}\n" + ev + "\n";
++		if (!att.empty()) env += "{\"type\":\"attachment\",\"length\":" + std::to_string(att.size()) + ",\"filename\":\"" + att_name + "\",\"content_type\":\"application/octet-stream\"}\n" + att + "\n";
++		if (final_one && att.empty())
++		{
++			flush_logs();
++			std::deque<std::string> pending;
++			{
++				std::lock_guard lock(g.m);
++				pending.swap(g.out);
++			}
++			for (auto& e : pending) post(e);
++			post(env);
++		}
++		else
++		{
++			std::lock_guard lock(g.m);
++			if (g.out.size() < 64) g.out.push_back(std::move(env));
++			g.cv.notify_one();
++		}
 +	}
 +
 +	// Called by the emulator's fatal error handler (crashes, access violations, fatal asserts)
@@ -13325,6 +13636,15 @@ index 000000000..3bc7941f0
 +		if (now - g.last_flush >= 1000) { g.last_flush = now; flush_logs(); }
 +		flush_state();
 +		if (!g.want_frame && now - g.last_frame >= 2500) { g.frame_reason = "timer"; g.want_since = now; g.want_frame = true; }
++		if (now - g.last_summary >= 120000) { g.last_summary = now; if (now - g.started > 60000) send_summary(false, ""); }
++		// the previous session's recording (kept at its end), sent once in the background, then removed
++		static bool rec_sent = false;
++		if (!rec_sent && now - g.started > 20000)
++		{
++			rec_sent = true;
++			const std::string last = fs::get_log_dir() + "ouvr_rec_last.bin";
++			if (fs::is_file(last)) { send_summary(false, last); fs::remove_file(last); }
++		}
 +	}
 +
 +	// After the headset frame: send the picture once its layers are in (or after 300 ms with what there is)
@@ -13993,6 +14313,262 @@ index 000000000..28a8b0576
 +		return true;
 +	}
 +}
+diff --git a/rpcs3/Emu/Io/OrderUpVR_rec.inl b/rpcs3/Emu/Io/OrderUpVR_rec.inl
+new file mode 100644
+index 000000000..59f0c9d1d
+--- /dev/null
++++ b/rpcs3/Emu/Io/OrderUpVR_rec.inl
+@@ -0,0 +1,250 @@
++// Order Up VR: session recording and replay.
++//
++// Every question the mod asks OpenXR about you goes through here: where the head, the eyes, each hand's grip and aim
++// are (xrLocateSpace, xrLocateViews) and every trigger, grip, button and stick (xrGetActionState*). On the tester's PC
++// the answers are written frame by frame to log/ouvr_rec.bin (and sent with the live test data at the end); on the
++// developer's PC, with ORDERUP_VR_REPLAY=<file>, the same answers are given back frame by frame, so the mod's real VR
++// code (placement, hands, grabbing, menus, boards) runs exactly as it did in that headset session, on any OpenXR runtime
++// (a simulator, no headset needed).
++//
++// File: "OUVRREC1", then frames: f64 time (ms since the first frame), u16 entries; entry: u8 key length, key, u8 type,
++// payload. Types: 1 pose (u32 flags, 7 f32: position, orientation), 2 pose + velocity (+6 f32), 3 float, 4 bool, 5 vec2,
++// 6 views (2 x (7 f32 pose + 4 f32 fov)). Keys: "view", "gripL", "aimR", "stage", action names with L/R/- (the hand).
++// Included right after the OpenXR headers in OrderUpVR.cpp (before any use of the wrapped functions).
++
++namespace rec
++{
++	inline std::mutex m;
++	inline std::map<u64, std::string> names;   // XrSpace / XrAction handle -> stable name
++	inline XrPath hand_path[2]{};
++	inline std::FILE* out = nullptr;
++	inline std::string out_path;
++	inline std::vector<u8> frame_buf;
++	inline u16 frame_n = 0;
++	inline f64 t0 = 0.0;
++	inline bool recording = false, replaying = false, tried = false;
++	inline u64 frames_written = 0, frames_played = 0;
++
++	// replay
++	struct value { u8 type = 0; f32 f[22]{}; u32 flags = 0; };
++	struct frame { f64 t = 0.0; std::map<std::string, value> v; };
++	inline std::vector<frame> play;
++	inline usz play_i = 0;
++	inline f64 play_start = 0.0;
++
++	inline f64 now_ms() { return static_cast<f64>(GetTickCount64()); }
++
++	inline void name(u64 handle, const std::string& n) { std::lock_guard l(m); names[handle] = n; }
++	inline std::string key_of(u64 handle, XrPath sub)
++	{
++		std::lock_guard l(m);
++		const auto it = names.find(handle);
++		std::string k = it == names.end() ? "?" : it->second;
++		k += sub == XR_NULL_PATH ? '-' : sub == hand_path[0] ? 'L' : sub == hand_path[1] ? 'R' : '?';
++		return k;
++	}
++
++	inline bool load(const std::string& path)
++	{
++		std::FILE* f = std::fopen(path.c_str(), "rb");
++		if (!f) return false;
++		std::vector<u8> d;
++		std::fseek(f, 0, SEEK_END);
++		d.resize(static_cast<usz>(std::ftell(f)));
++		std::fseek(f, 0, SEEK_SET);
++		std::fread(d.data(), 1, d.size(), f);
++		std::fclose(f);
++		if (d.size() < 8 || std::memcmp(d.data(), "OUVRREC1", 8) != 0) return false;
++		usz p = 8;
++		const auto need = [&](usz n) { return p + n <= d.size(); };
++		while (need(10))
++		{
++			frame fr;
++			std::memcpy(&fr.t, &d[p], 8); p += 8;
++			u16 n; std::memcpy(&n, &d[p], 2); p += 2;
++			for (u16 i = 0; i < n && need(2); i++)
++			{
++				const u8 kl = d[p++];
++				if (!need(kl + 1)) break;
++				std::string k(reinterpret_cast<const char*>(&d[p]), kl); p += kl;
++				value v;
++				v.type = d[p++];
++				const usz nf = v.type == 1 ? 7 : v.type == 2 ? 13 : v.type == 3 ? 1 : v.type == 4 ? 1 : v.type == 5 ? 2 : v.type == 6 ? 22 : 0;
++				if (v.type == 1 || v.type == 2) { if (!need(4)) break; std::memcpy(&v.flags, &d[p], 4); p += 4; }
++				if (!need(nf * 4)) break;
++				std::memcpy(v.f, &d[p], nf * 4); p += nf * 4;
++				fr.v[std::move(k)] = v;
++			}
++			play.push_back(std::move(fr));
++		}
++		return !play.empty();
++	}
++
++	// Once per headset frame, before the mod asks anything (update_input)
++	inline void begin_frame(const std::string& log_dir, bool may_record)
++	{
++		if (!tried)
++		{
++			// (recording starts once the live test stream is approved for this tester: asked again each frame until then)
++			if (const char* r = std::getenv("ORDERUP_VR_REPLAY"); r && *r)
++			{
++				tried = true;
++				replaying = load(r);
++				vr_log("Replay: %s (%zu frames, %.0f s)", replaying ? r : "could not read the recording", play.size(), play.empty() ? 0.0 : play.back().t / 1000.0);
++				play_start = now_ms();
++			}
++			else if (may_record)
++			{
++				tried = true;
++				out_path = log_dir + "ouvr_rec.bin";
++				out = std::fopen(out_path.c_str(), "wb");
++				if (out) { std::fwrite("OUVRREC1", 1, 8, out); recording = true; t0 = now_ms(); vr_log("Recording: this session's head, hands and buttons go to %s", out_path.c_str()); }
++			}
++		}
++		if (recording && out)
++		{
++			if (frame_n)
++			{
++				const f64 t = now_ms() - t0;
++				std::fwrite(&t, 8, 1, out);
++				std::fwrite(&frame_n, 2, 1, out);
++				std::fwrite(frame_buf.data(), 1, frame_buf.size(), out);
++				frames_written++;
++				if ((frames_written % 900) == 0) std::fflush(out);
++			}
++			frame_buf.clear();
++			frame_n = 0;
++		}
++		if (replaying)
++		{
++			// the recorded frame for this moment (the replay keeps the recording's own pace)
++			const f64 t = now_ms() - play_start;
++			while (play_i + 1 < play.size() && play[play_i + 1].t <= t) play_i++;
++			frames_played++;
++			if (play_i + 1 >= play.size() && frames_played % 600 == 1) vr_log("Replay: the recording has ended (the last frame is held)");
++		}
++	}
++
++	inline void put(const std::string& k, u8 type, const void* payload, usz bytes)
++	{
++		if (!recording) return;
++		frame_buf.push_back(static_cast<u8>(std::min<usz>(k.size(), 255)));
++		frame_buf.insert(frame_buf.end(), k.begin(), k.begin() + std::min<usz>(k.size(), 255));
++		frame_buf.push_back(type);
++		const u8* b = static_cast<const u8*>(payload);
++		frame_buf.insert(frame_buf.end(), b, b + bytes);
++		frame_n++;
++	}
++
++	inline const value* get(const std::string& k)
++	{
++		if (!replaying || play.empty()) return nullptr;
++		const auto& v = play[play_i].v;
++		const auto it = v.find(k);
++		return it == v.end() ? nullptr : &it->second;
++	}
++
++	inline void close()
++	{
++		if (out) { std::fclose(out); out = nullptr; }
++		recording = false;
++	}
++
++	// ---- the wrapped calls (the real ones are called with their names in parentheses: no macro expansion)
++	inline XrResult locate_space(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation* loc)
++	{
++		const std::string k = key_of(reinterpret_cast<u64>(space), XR_NULL_PATH);
++		XrSpaceVelocity* vel = nullptr;
++		for (auto* n = static_cast<XrBaseOutStructure*>(loc->next); n; n = n->next)
++			if (n->type == XR_TYPE_SPACE_VELOCITY) vel = reinterpret_cast<XrSpaceVelocity*>(n);
++		if (const value* v = get(k))
++		{
++			loc->locationFlags = v->flags;
++			loc->pose.position = {v->f[0], v->f[1], v->f[2]};
++			loc->pose.orientation = {v->f[3], v->f[4], v->f[5], v->f[6]};
++			if (vel)
++			{
++				vel->velocityFlags = v->type == 2 ? XR_SPACE_VELOCITY_LINEAR_VALID_BIT | XR_SPACE_VELOCITY_ANGULAR_VALID_BIT : 0;
++				vel->linearVelocity = {v->f[7], v->f[8], v->f[9]};
++				vel->angularVelocity = {v->f[10], v->f[11], v->f[12]};
++			}
++			return XR_SUCCESS;
++		}
++		const XrResult r = (xrLocateSpace)(space, base, time, loc);
++		if (recording && XR_SUCCEEDED(r))
++		{
++			u8 b[4 + 13 * 4];
++			const u32 fl = static_cast<u32>(loc->locationFlags);
++			const f32 f[13] = {loc->pose.position.x, loc->pose.position.y, loc->pose.position.z, loc->pose.orientation.x, loc->pose.orientation.y, loc->pose.orientation.z, loc->pose.orientation.w,
++				vel ? vel->linearVelocity.x : 0.f, vel ? vel->linearVelocity.y : 0.f, vel ? vel->linearVelocity.z : 0.f, vel ? vel->angularVelocity.x : 0.f, vel ? vel->angularVelocity.y : 0.f, vel ? vel->angularVelocity.z : 0.f};
++			std::memcpy(b, &fl, 4);
++			std::memcpy(b + 4, f, vel ? 52 : 28);
++			put(k, vel ? 2 : 1, b, vel ? 56 : 32);
++		}
++		return r;
++	}
++
++	inline XrResult locate_views(XrSession s, const XrViewLocateInfo* info, XrViewState* st, uint32_t cap, uint32_t* n, XrView* views)
++	{
++		if (const value* v = get("views"); v && cap >= 2 && views)
++		{
++			st->viewStateFlags = XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_TRACKED_BIT | XR_VIEW_STATE_ORIENTATION_TRACKED_BIT;
++			*n = 2;
++			for (int e = 0; e < 2; e++)
++			{
++				const f32* f = v->f + e * 11;
++				views[e].pose.position = {f[0], f[1], f[2]};
++				views[e].pose.orientation = {f[3], f[4], f[5], f[6]};
++				views[e].fov = {f[7], f[8], f[9], f[10]};
++			}
++			return XR_SUCCESS;
++		}
++		const XrResult r = (xrLocateViews)(s, info, st, cap, n, views);
++		if (recording && XR_SUCCEEDED(r) && n && *n >= 2 && views)
++		{
++			f32 f[22];
++			for (int e = 0; e < 2; e++)
++			{
++				const XrView& w = views[e];
++				const f32 g[11] = {w.pose.position.x, w.pose.position.y, w.pose.position.z, w.pose.orientation.x, w.pose.orientation.y, w.pose.orientation.z, w.pose.orientation.w,
++					w.fov.angleLeft, w.fov.angleRight, w.fov.angleUp, w.fov.angleDown};
++				std::memcpy(f + e * 11, g, sizeof(g));
++			}
++			put("views", 6, f, sizeof(f));
++		}
++		return r;
++	}
++
++	inline XrResult state_float(XrSession s, const XrActionStateGetInfo* info, XrActionStateFloat* st)
++	{
++		const std::string k = key_of(reinterpret_cast<u64>(info->action), info->subactionPath);
++		if (const value* v = get(k)) { st->isActive = XR_TRUE; st->currentState = v->f[0]; return XR_SUCCESS; }
++		const XrResult r = (xrGetActionStateFloat)(s, info, st);
++		if (XR_SUCCEEDED(r)) { const f32 f = st->isActive ? st->currentState : 0.f; put(k, 3, &f, 4); }
++		return r;
++	}
++
++	inline XrResult state_bool(XrSession s, const XrActionStateGetInfo* info, XrActionStateBoolean* st)
++	{
++		const std::string k = key_of(reinterpret_cast<u64>(info->action), info->subactionPath);
++		if (const value* v = get(k)) { st->isActive = XR_TRUE; st->currentState = v->f[0] != 0.f ? XR_TRUE : XR_FALSE; return XR_SUCCESS; }
++		const XrResult r = (xrGetActionStateBoolean)(s, info, st);
++		if (XR_SUCCEEDED(r)) { const f32 f = st->isActive && st->currentState ? 1.f : 0.f; put(k, 4, &f, 4); }
++		return r;
++	}
++
++	inline XrResult state_vec2(XrSession s, const XrActionStateGetInfo* info, XrActionStateVector2f* st)
++	{
++		const std::string k = key_of(reinterpret_cast<u64>(info->action), info->subactionPath);
++		if (const value* v = get(k)) { st->isActive = XR_TRUE; st->currentState = {v->f[0], v->f[1]}; return XR_SUCCESS; }
++		const XrResult r = (xrGetActionStateVector2f)(s, info, st);
++		if (XR_SUCCEEDED(r)) { const f32 f[2] = {st->isActive ? st->currentState.x : 0.f, st->isActive ? st->currentState.y : 0.f}; put(k, 5, f, 8); }
++		return r;
++	}
++}
++
++#define xrLocateSpace(...) rec::locate_space(__VA_ARGS__)
++#define xrLocateViews(...) rec::locate_views(__VA_ARGS__)
++#define xrGetActionStateFloat(...) rec::state_float(__VA_ARGS__)
++#define xrGetActionStateBoolean(...) rec::state_bool(__VA_ARGS__)
++#define xrGetActionStateVector2f(...) rec::state_vec2(__VA_ARGS__)
 diff --git a/rpcs3/Emu/Io/OrderUpVR_ui.inl b/rpcs3/Emu/Io/OrderUpVR_ui.inl
 new file mode 100644
 index 000000000..8e1a85400
