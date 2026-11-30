@@ -1,3 +1,5 @@
 # Order Up VR: approved live testers (SHA-256 of each tester key, one per line). Remove a line to revoke.
 # owner
 4450b36a1699e0426ac877ac72d927d6dc51c994f45920b4bb400b24d50d65ae
+# dev PC (temporary, stream self-test)
+2e2fb563032fb822516c50e4b69613171717137ff86fc059ea8dc2b47c2c5ad2
