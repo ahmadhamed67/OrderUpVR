@@ -573,10 +573,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..51afa301e
+index 000000000..f6210b75c
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,11117 @@
+@@ -0,0 +1,11170 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -1287,7 +1287,7 @@ index 000000000..51afa301e
 +			u64 xb_arm_since = 0;    // your left GRIP closed over your shoulder at this time (it comes out after xb_take_ms)
 +			u64 xb_arm_tick = 0;     // the last little buzz while it builds up
 +			bool sticks_chord = false;   // SteamVR: both sticks pressed together (pause), not a recentre
-+			u64 rstick_since = 0, select_pulse_until = 0;   // SteamVR: right stick held = pause, a quick click = Select
++			u64 rstick_since = 0, select_pulse_until = 0, both_since = 0;   // SteamVR: both sticks held = pause, a quick right click = Select
 +			bool rstick_paused = false;
 +			u64 stick_down_since = 0; // left stick click: short = recentre (where you stand), hold 1.5 s = measure your height again
 +			bool hlock = false, hlock_renew = false;   // your height is kept between placements (a recentre never changes it)
@@ -6974,20 +6974,15 @@ index 000000000..51afa301e
 +							std::lock_guard lock(g_state_mutex);
 +							cb = g_cam;
 +						}
++						// No invisible walls. The old ones were a box guessed from where the restaurant's things happen to be (measured once,
++						// square to the game camera, not to the restaurant) and, before that, a 1.5 m leash while a station row is 5-6 m long: you
++						// were stopped where the kitchen goes on and could not reach your stations (2026-11-30). You walk wherever the restaurant
++						// is; only a 25 m leash from where you were placed keeps you from getting lost.
++						(void)cb;
 +						const vec3 h = to_player(xr, xr.last_head);
-+						if (cb.bounds && cb.room)
 +						{
-+							const f32 m = 0.35f / xr.unit, u = xr.unit;
-+							const f32 x0 = std::min(cb.bx0 + m, -0.3f / u) * u, x1 = std::max(cb.bx1 - m, 0.3f / u) * u;
-+							const f32 z0 = std::min(cb.bz0 + m, -0.3f / u) * u, z1 = std::max(cb.bz1 - m, 0.3f / u) * u;
-+							const vec3 c{std::clamp(h.x, x0, x1), h.y, std::clamp(h.z, z0, z1)};
-+							if (c.x != h.x || c.z != h.z) xr.player_pos = xr.player_pos + rotate(yaw_q(xr.player_yaw), vec3{h.x - c.x, 0.f, h.z - c.z});
-+						}
-+						else
-+						{
-+							// (from where you were placed: your eyes stand ahead of the game camera)
 +							const vec3 h0 = h - vec3{xr.eye_off.x * xr.unit, 0.f, xr.eye_off.z * xr.unit};
-+							const f32 rr = std::sqrt(h0.x * h0.x + h0.z * h0.z), lim = 1.5f;
++							const f32 rr = std::sqrt(h0.x * h0.x + h0.z * h0.z), lim = 25.f;
 +							if (rr > lim) xr.player_pos = xr.player_pos + rotate(yaw_q(xr.player_yaw), vec3{h0.x, 0.f, h0.z} * (1.f - lim / rr));
 +						}
 +					}
@@ -7625,19 +7620,24 @@ index 000000000..51afa301e
 +				// Hold Left MENU for 2 seconds: show the controls card
 +				// SteamVR keeps the left MENU button for its own menu: pause = hold the right stick in (half a second) or
 +				// click both sticks; a quick right-stick click is still Select
++				// Pause on SteamVR: BOTH sticks held in together for most of a second, nothing quicker. A click of both sticks, or
++				// a right stick held while reaching, paused the game by accident: 6 times in 20 s of the 2026-11-30 session (recentre
++				// clicks), which opened the pause menu and the game's PS Move calibration in the middle of cooking.
 +				bool rhold = false;
 +				if (g_steamvr)
 +				{
 +					if (rclick) { if (!xr.rstick_since) { xr.rstick_since = now_ms; xr.rstick_paused = false; } }
 +					else if (xr.rstick_since)
 +					{
-+						if (!xr.rstick_paused && !xr.sticks_chord && now_ms - xr.rstick_since < 450) xr.select_pulse_until = now_ms + 120;
++						if (!xr.sticks_chord && now_ms - xr.rstick_since < 450) xr.select_pulse_until = now_ms + 120;
 +						xr.rstick_since = 0;
 +					}
-+					if (rclick && !xr.rstick_paused && now_ms - xr.rstick_since >= 500) { xr.rstick_paused = true; vr_log("SteamVR: pause (right stick held)"); }
-+					rhold = rclick && xr.rstick_paused;
++					if (both_sticks) { if (!xr.both_since) xr.both_since = now_ms; }
++					else { xr.both_since = 0; xr.rstick_paused = false; }
++					if (both_sticks && !xr.rstick_paused && now_ms - xr.both_since >= 800) { xr.rstick_paused = true; vr_log("SteamVR: pause (both sticks held)"); }
++					rhold = both_sticks && xr.rstick_paused;
 +				}
-+				const bool menu_btn = g_steamvr ? (both_sticks || rhold) : get_bool(xr, xr.btn_menu);
++				const bool menu_btn = g_steamvr ? rhold : get_bool(xr, xr.btn_menu);
 +				if (menu_btn)
 +				{
 +					if (!xr.menu_down_since) xr.menu_down_since = now_ms;
@@ -9308,9 +9308,14 @@ index 000000000..51afa301e
 +				fov.angleDown = std::min(v.fov[0].angleDown, v.fov[1].angleDown);
 +				s.tag.eye = 2;
 +			}
-+			// Keep the field of view sane (the game picture has a fixed number of pixels)
-+			const auto cl = [](f32 a) { return std::clamp(a, -0.9f, 0.9f); };
-+			fov = {cl(fov.angleLeft), cl(fov.angleRight), cl(fov.angleUp), cl(fov.angleDown)};
++			// A margin around your eye's view. Each eye's picture is new only every other game frame (the eyes take turns), and
++			// the headset turns the newest one with your head until the next: with the picture cut exactly at the edge of your
++			// view (and at 52 degrees, less than a Quest 3 eye sees), turning your head slid its edge and the dark behind it into
++			// view - the restaurant looked like a window with black edges (2026-11-30 recording). Now the picture reaches about
++			// 7 degrees past every edge of your view, so a turn shows more restaurant, not its edge. (The game picture has a fixed
++			// number of pixels: kept within 63 degrees each way.)
++			const auto ov = [](f32 a, f32 sign) { return sign * std::min(std::atan(std::tan(std::fabs(a)) + 0.30f), 1.10f); };
++			fov = {ov(fov.angleLeft, -1.f), ov(fov.angleRight, 1.f), ov(fov.angleUp, 1.f), ov(fov.angleDown, -1.f)};
 +
 +			// Eye relative to the player frame (= where the game camera sits in the room)
 +			const XrQuaternionf py = yaw_q(v.player_yaw);
@@ -11520,6 +11525,54 @@ index 000000000..51afa301e
 +			std::fclose(out);
 +			return 0;
 +		}
++		if (cmd == "--ouvr-layouts" && argc >= 4)
++		{
++			// Every layout file in Chef.wad (<USRDIR\> <out.txt>): its package, how many named things, and the names that look
++			// like kitchen stations or equipment (to find kitchens whose stations the loader does not recognise)
++			std::string dir = argv[2];
++			if (dir.back() != '/' && dir.back() != '\\') dir += '\\';
++			std::FILE* out = std::fopen(argv[3], "w");
++			if (!out) return 3;
++			using namespace chef;
++			wad_reader w;
++			if (!w.open(dir + "Chef.wad")) return 4;
++			for (const auto& [h, e] : w.table)
++			{
++				lobby::package pkg;
++				if (!pkg.read(w, h)) continue;
++				for (const auto& [fh, fe] : pkg.table)
++				{
++					const auto m = pkg.file(fh);
++					if (m.size() < 64 || rd32be(&m[0]) != 1 || rd32be(&m[4]) != 0) continue;
++					if (!(m[12] < 64 && ((m[13] >= 'A' && m[13] <= 'z') || (m[12] == 0 && m[14] >= 'A' && m[14] <= 'z')))) continue;
++					usz p = 12;
++					bool first = true;
++					int count = 0;
++					std::string hits;
++					while (p + 42 < m.size())
++					{
++						u32 len;
++						if (first) { len = m[p]; p += 1; first = false; }
++						else { len = u32{m[p]} << 8 | m[p + 1]; p += 2; }
++						if (!len || p + len + 40 > m.size()) break;
++						std::string nm(reinterpret_cast<const char*>(&m[p]), len - 1);
++						p += len;
++						const f32 x = rdf32be(&m[p]), y = rdf32be(&m[p + 4]), z = rdf32be(&m[p + 8]);
++						p += 40;
++						count++;
++						std::string l = nm;
++						for (char& c : l) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++						static const char* words[] = {"cutting", "grill", "fry", "fryer", "griddle", "wok", "steam", "station", "stove", "burner", "oven",
++							"pot", "pan", "board", "counter", "trash", "sink", "prep", "noodle", "rice", "sushi", "kitchen_floor", "kitchenfloor", "hook"};
++						for (const char* wd : words)
++							if (l.find(wd) != std::string::npos) { char b[160]; std::snprintf(b, sizeof(b), " %s(%.1f,%.1f,%.1f)", nm.c_str(), x, y, z); hits += b; break; }
++					}
++					if (!hits.empty()) std::fprintf(out, "%08x/%08x %d things:%s\n", h, fh, count, hits.substr(0, 1500).c_str());
++				}
++			}
++			std::fclose(out);
++			return 0;
++		}
 +		if (cmd == "--ouvr-cards" && argc >= 3)
 +		{
 +			// Draws every headset card to PNG files in a folder, to look at the design without a headset
@@ -12726,10 +12779,10 @@ index 000000000..02bd4c5d3
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_interior.inl b/rpcs3/Emu/Io/OrderUpVR_interior.inl
 new file mode 100644
-index 000000000..ccb1ccb87
+index 000000000..433ba8998
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_interior.inl
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,215 @@
 +// Order Up VR: every kitchen's interior, read from the player's own game files at start-up (nothing is shipped).
 +//
 +// Each restaurant package in Chef.wad has a layout file: named placements (name, position, rotation, scale) in the
@@ -12886,10 +12939,14 @@ index 000000000..ccb1ccb87
 +		}
 +		// the kitchen already recognised stays (restaurants share coordinates: when the camera turns to the dining room, another
 +		// restaurant's station row can be nearer its look point); only a clear match of another kitchen replaces it
-+		if (kept && kd < 12.f && !(bd < 1.0f && kd > 2.5f)) { best = kept; bd = kd; }
++		// Only a kitchen whose station row is really where the camera looks: the right one is within 0.4-0.7 units of it
++		// (2026-11-30 Mexican). The Asian restaurant got another restaurant's kitchen 4-5 units off (limits were 6 and 12):
++		// you were stood 10.6 m from the game camera and the food was 4-6 m from your hands. No kitchen is better than a wrong
++		// one (you are then placed at the camera's own look point).
++		if (kept && kd < 2.5f && !(bd < 1.0f && kd > 1.5f)) { best = kept; bd = kd; }
 +		if (kept && best == kept) { if (dist) *dist = bd; return best; }
 +		if (dist) *dist = bd;
-+		return bd < 6.f ? best : nullptr;
++		return bd < 2.0f ? best : nullptr;
 +	}
 +
 +	// Which side of a kitchen's station row the chef works on, from the kitchen's own layout (never from where the game's
@@ -15372,10 +15429,10 @@ index 000000000..8e1a85400
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_uitree.inl b/rpcs3/Emu/Io/OrderUpVR_uitree.inl
 new file mode 100644
-index 000000000..69811f00c
+index 000000000..fdf04f7dd
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_uitree.inl
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,274 @@
 +// Order Up VR: the game's own UI, read live from its memory (BLES01470 only).
 +//
 +// Found in the game's code (EBOOT, see docs/VR_AUDIT.md "Menu system"):
@@ -15484,7 +15541,10 @@ index 000000000..69811f00c
 +		// (the utensil tips are text in a tip box: they stay with their box)
 +		if (has("gesture") || (has("utensil") && !has("text")) || has("spice")) return C_RIGHT;
 +		if (has("pause") || has("newspaper") || has("worldmap") || has("frontmenu") || has("mainmenu") || has("endofday") || has("saveload") ||
-+			has("payphone") || has("option") || has("menu_") || has("_menu") || has("character") || has("profile") || has("dialog") || has("popup"))
++			has("payphone") || has("option") || has("menu_") || has("_menu") || has("character") || has("profile") || has("dialog") || has("popup") ||
++			// the PS Move calibration screen the pause menu opens inside a restaurant ("reflection_panel" with the "player" tag):
++			// it was drawn as loose strips over the stove (2026-11-30 recording); a menu, whole, on the menu stand
++			n == "reflection_panel")
 +			return C_MENU;
 +		return C_NONE;
 +	}
