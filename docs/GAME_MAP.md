@@ -75,7 +75,7 @@ geometry (decoded from the player's Chef.wad):
 | Gravy Chug (diner) | cca045da | -0.9 | 0.37-0.60 | 1.00 | 84 |
 | El Fuego (Mexican) | 2d1cd440 | -0.8 | 0.37-0.60 | 1.00 | 49 |
 | Stuffolini (Italian) | b95ae814 | 3.3 | 0.37-0.60 | 1.30 | 101 |
-| Chez Haute | baa69b86 | 12.9 | 0.37-0.60 | 1.00 | 5 (floor unclear: not used to stop you) |
+| Chez Haute | baa69b86 | 12.9 | 0.37-0.60 | 1.00 | 5 (a show kitchen: the cook works on a narrow raised strip behind a U-shaped counter, facing the dining stage) |
 | Kung Fusion (Asian) | 906a2b6d | 3.3 | 0.37-0.60 | 1.20 | 90 |
 | Burger joint | 4a13fc83 | -0.9 | 0.37-0.60 | 0.95 | 96 |
 | Drive-thru | 8c524289 | -1.0 | 0.37-0.60 | 0.95 | 297 |

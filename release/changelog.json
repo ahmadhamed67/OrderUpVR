@@ -1,5 +1,19 @@
 ﻿[
  {
+  "version": "0.25.0",
+  "channel": "beta",
+  "date": "2026-12-01",
+  "simple": [
+   "The VR lobby is gone: menus now float in a calm dark space over a plain floor, instead of a restaurant that never matched the game's size or look.",
+   "All nine kitchens are measured and placed from their real shape: you stand at each one's counter edge, the stoves at working height, and you can walk only on each kitchen's own floor."
+  ],
+  "notes": [
+   "Lobby removed (not loaded, not drawn): the game has no 3D lobby, and both the restaurant rebuilt around the menu board and the mod's own diner room were invented. A 14 m plain floor at your real floor under the menu screen; the EXIT button and the menu sign stay.",
+   "Every station row checked with the mod's own code (--ouvr-interiors, pictures of each walk area): cooking surface 0.53-0.55 units over the cook's floor, counter tops 0.84-0.90, counter edge 0.95-1.30 units from the stations, chef's side known for all nine rows (Fortified Chef stage: both rows). Chez Haute is a show kitchen: the cook's floor is a 5-square-unit raised strip behind a U-shaped counter; walk areas from 3 square units now limit the stick (was 20).",
+   "Checked in the real VR loop on the headset simulator: the menu space at boot; the drive-thru kitchen in 0.24.0."
+  ]
+ },
+ {
   "version": "0.24.0",
   "channel": "beta",
   "date": "2026-12-01",

@@ -599,10 +599,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..2ceeb5fbf
+index 000000000..7b25c51f3
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,11305 @@
+@@ -0,0 +1,11355 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -4797,7 +4797,7 @@ index 000000000..2ceeb5fbf
 +		void lobby_tick(xr_state& xr)
 +		{
 +			auto& g = g_gfx;
-+			if (g_lobby.state == 0)
++			if (false && g_lobby.state == 0)   // (no lobby: not loaded)
 +			{
 +				const std::string dir = game_usrdir();
 +				if (dir.empty()) return;
@@ -5130,11 +5130,17 @@ index 000000000..2ceeb5fbf
 +							{
 +								ctx->OMSetDepthStencilState(g.ds_on, 0);
 +								g.vp = view_proj(xr.views[e], 0.05f, 200.f, false);
-+								// The lobby: one of the game's restaurants (the plain diner until it is ready)
-+								if (!lobby_draw(xr))
++								// No lobby (2026-12-01): the game has none (its menus are flat screens), and the rooms built around the menu board
++								// (one of its restaurants, or the mod's own diner) never matched the game's interiors in size or look. The menus float
++								// in a calm dark space over a plain floor at your real floor, like a VR theatre.
 +								{
-+									draw_room(xr);
-+									draw_mirror(xr, e);
++									const vec3 n2{std::sin(xr.screen_yaw), 0.f, std::cos(xr.screen_yaw)};
++									const vec3 F2 = n2 * -1.f, Rt2{std::cos(xr.screen_yaw), 0.f, -std::sin(xr.screen_yaw)}, Up2{0.f, 1.f, 0.f};
++									const f32 fl = xr.floor_known ? xr.floor_y : xr.last_head.y - 1.65f;
++									vec3 c = xr.screen_center + n2 * 1.5f;
++									c.y = fl - 0.01f;
++									gfx_draw(xr, g.box, m_cols(Rt2 * 14.f, Up2 * 0.02f, F2 * 14.f, c), {0.11f, 0.12f, 0.14f}, 0.f);
++									(void)&draw_room; (void)&draw_mirror; (void)&lobby_draw;
 +								}
 +							}
 +						}
@@ -7041,7 +7047,7 @@ index 000000000..2ceeb5fbf
 +							if (wm.ok && GetTickCount64() - wm.tick < 500 && interior::state.load() == 2)
 +								if (const u32 kp = interior::sticky.load())
 +									for (const auto& kk : interior::kitchens)
-+										if (kk.pkg == kp && kk.walk && kk.walk->area >= 20.f) { wg = kk.walk.get(); break; }
++										if (kk.pkg == kp && kk.walk && kk.walk->area >= 3.f) { wg = kk.walk.get(); break; }
 +							const auto head_game = [&](vec3 ppos)
 +							{
 +								const vec3 h = rotate(qconj(yaw_q(xr.player_yaw)), xr.last_head - ppos);
@@ -11615,6 +11621,50 @@ index 000000000..2ceeb5fbf
 +				rec::play[2].v["gripR-"].f[12] == 6.f && rec::play[1].v["trigger_valueR"].f[0] == 0.25f && rec::play[0].v["stickL"].f[1] == -0.5f && rec::play[2].t > rec::play[0].t;
 +			std::printf("%s: %zu frames read back\n", ok ? "PASS" : "FAIL", rec::play.size());
 +			return ok ? 0 : 1;
++		}
++		if (cmd == "--ouvr-interiors" && argc >= 4)
++		{
++			// Every kitchen as the mod sees it (no game run): <USRDIR\> <out folder>. Per station row: its walk area as a
++			// picture (<pkg>_<row>.pgm: free floor light, blocked dark, stations black, where you stand mid-grey), and one
++			// line of numbers (floor, cooking height, counter edge, chef's side, walk area, where you stand).
++			std::string dir = argv[2];
++			if (dir.back() != '/' && dir.back() != '\\') dir += '\\';
++			g_log_hook = [](const char* line) { std::printf("%s\n", line); };
++			interior::load_all(dir);
++			int row = 0;
++			for (const auto& k : interior::kitchens)
++			{
++				row++;
++				const vec3 mid = (k.line0 + k.line1) * 0.5f;
++				vec3 stand = mid + k.edge_side * (k.edge + 0.08f);
++				std::printf("ROW %08x/%d: stations %d x %.2f..%.2f z %.2f..%.2f, floor %.2f, cooking %.2f over it, counter top %.2f, free floor from %.2f units, side %.1f %.1f, walk %.1f sq units, you stand at %.2f %.2f\n",
++					k.pkg, row, k.stations, k.line0.x, k.line1.x, k.line0.z, k.line1.z, k.floor_y, (k.line0.y + k.line1.y) * 0.5f - k.floor_y, k.top_y - k.floor_y,
++					k.edge, k.edge_side.x, k.edge_side.z, k.walk ? k.walk->area : 0.f, stand.x, stand.z);
++				if (!k.walk) continue;
++				const auto& g = *k.walk;
++				std::vector<u8> img(static_cast<usz>(g.w) * g.h);
++				for (int j = 0; j < g.h; j++)
++					for (int i = 0; i < g.w; i++) img[static_cast<usz>(g.h - 1 - j) * g.w + i] = g.free[static_cast<usz>(j) * g.w + i] ? 210 : 40;
++				const auto dot_at = [&](f32 x, f32 z, u8 v, int r)
++				{
++					const int i0 = static_cast<int>((x - g.x0) / g.cell), j0 = static_cast<int>((z - g.z0) / g.cell);
++					for (int dj = -r; dj <= r; dj++)
++						for (int di = -r; di <= r; di++)
++						{
++							const int i = i0 + di, j = j0 + dj;
++							if (i >= 0 && j >= 0 && i < g.w && j < g.h) img[static_cast<usz>(g.h - 1 - j) * g.w + i] = v;
++						}
++				};
++				for (const auto& nd : k.n) if (interior::is_station(nd.lower)) dot_at(nd.pos.x, nd.pos.z, 0, 1);
++				if (k.edge > 0.f) dot_at(stand.x, stand.z, 128, 2);
++				if (std::FILE* o = std::fopen(fmt::format("%s/%08x_%d.pgm", argv[3], k.pkg, row).c_str(), "wb"))
++				{
++					std::fprintf(o, "P5\n%d %d\n255\n", g.w, g.h);
++					std::fwrite(img.data(), 1, img.size(), o);
++					std::fclose(o);
++				}
++			}
++			return 0;
 +		}
 +		if (cmd == "--ouvr-kitchens" && argc >= 4)
 +		{
