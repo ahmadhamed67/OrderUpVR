@@ -11905,10 +11905,10 @@ index 000000000..447bf1b37
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_chef.inl b/rpcs3/Emu/Io/OrderUpVR_chef.inl
 new file mode 100644
-index 000000000..02bd4c5d3
+index 000000000..a5611ae79
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_chef.inl
-@@ -0,0 +1,900 @@
+@@ -0,0 +1,928 @@
 +// Order Up VR: the game's own chef models, rebuilt at start-up from the player's own game files.
 +//
 +// The chefs live in USRDIR/Chef.wad (nested, zlib-compressed WADs; files named by CRC32 of their path, without the
@@ -12190,6 +12190,7 @@ index 000000000..02bd4c5d3
 +		P_UA_R, P_FA_R, P_HAND_R, P_FING_R,
 +		P_THUMB_L, P_THUMB_R,
 +		P_FOOT_L, P_FOOT_R,     // below the knee: shin and foot
++		P_INDEX_L, P_INDEX_R,   // the index finger (the finger next to the thumb): it bends with the TRIGGER, the others with GRIP
 +		P_COUNT
 +	};
 +
@@ -12399,6 +12400,8 @@ index 000000000..02bd4c5d3
 +		f32 knuck_x[2] = {hand_tip, hand_tip};
 +		vec3 thumb_c[2]{};
 +		f32 thumb_x[2] = {9.f, 9.f};
++		struct finger_bone { usz seg; u8 b; int side; f32 z; };
++		std::vector<finger_bone> fbones;
 +		for (const auto& sb : segs)
 +		{
 +			std::map<u8, u8> cls;
@@ -12420,6 +12423,7 @@ index 000000000..02bd4c5d3
 +					{
 +						pc = side ? P_FING_R : P_FING_L;
 +						knuck_x[side] = std::min(knuck_x[side], ax);
++						fbones.push_back({static_cast<usz>(&sb - segs.data()), b, side, c.z});
 +					}
 +					else pc = side ? P_HAND_R : P_HAND_L;
 +				}
@@ -12435,6 +12439,25 @@ index 000000000..02bd4c5d3
 +					const auto it = cls.find(sb.lbone[k2 * 4 + j]);
 +					m.v[sb.base + k2].part[j] = it != cls.end() ? it->second : P_BODY;
 +				}
++		}
++		// The index finger: of the hand's two fingers, the one nearer the thumb (forward, +z, in the T pose with the palms
++		// down). Its bones become their own part, so the TRIGGER bends it alone, as on a real hand on a Quest controller.
++		for (int sd = 0; sd < 2; sd++)
++		{
++			f32 z0 = 1e9f, z1 = -1e9f;
++			for (const auto& f : fbones) if (f.side == sd) { z0 = std::min(z0, f.z); z1 = std::max(z1, f.z); }
++			if (!(z1 - z0 > 0.004f)) continue;   // one finger only: nothing to split
++			const f32 mid = (z0 + z1) * 0.5f;
++			for (const auto& f : fbones)
++			{
++				if (f.side != sd || f.z <= mid) continue;
++				const auto& sb = segs[f.seg];
++				for (u32 k2 = 0; k2 < sb.nv; k2++)
++					for (int j = 0; j < 4; j++)
++						if (sb.lbone[k2 * 4 + j] == f.b && m.v[sb.base + k2].part[j] == (sd ? P_FING_R : P_FING_L))
++							m.v[sb.base + k2].part[j] = sd ? P_INDEX_R : P_INDEX_L;
++			}
++			if (dbg) std::fprintf(stderr, "side %d: index finger split at z %.3f (fingers %.3f..%.3f)\n", sd, mid, z0, z1);
 +		}
 +		for (int sd = 0; sd < 2; sd++)
 +		{
@@ -12678,7 +12701,7 @@ index 000000000..02bd4c5d3
 +		}
 +		for (int sd = 0; sd < 2; sd++)
 +		{
-+			const int UA = sd ? P_UA_R : P_UA_L, FA = sd ? P_FA_R : P_FA_L, HD = sd ? P_HAND_R : P_HAND_L, FG = sd ? P_FING_R : P_FING_L, TH = sd ? P_THUMB_R : P_THUMB_L;
++			const int UA = sd ? P_UA_R : P_UA_L, FA = sd ? P_FA_R : P_FA_L, HD = sd ? P_HAND_R : P_HAND_L, FG = sd ? P_FING_R : P_FING_L, TH = sd ? P_THUMB_R : P_THUMB_L, IX = sd ? P_INDEX_R : P_INDEX_L;
 +			const vec3 S_chef = W(m.shoulder[sd]);
 +			const vec3 Er = W(m.elbow[sd]), Wr = W(m.wrist[sd]);
 +			// The cartoon chef's own bones (its shoulders sit far below and behind your eyes, its arms are short)
@@ -12705,6 +12728,7 @@ index 000000000..02bd4c5d3
 +				out[HD] = {m.wrist[sd], Wt, qnorm(qmul(q, rq)), out_dir, 1.f};
 +				out[FG] = out[HD];
 +				out[FG].c0 = m.wrist[sd];
++				out[IX] = out[FG];
 +				out[TH] = out[HD];
 +				continue;
 +			}
@@ -12768,9 +12792,13 @@ index 000000000..02bd4c5d3
 +			out[HD] = {m.wrist[sd], Wt, qhr, {0, 1, 0}, 1.f, hs};
 +			const auto hand_pt = [&](vec3 p) { return Wt + rotate(qhr, (p - m.wrist[sd]) * (s * hs)); };
 +			const auto turn = [](vec3 axis, f32 ang) { return XrQuaternionf{axis.x * std::sin(ang * 0.5f), axis.y * std::sin(ang * 0.5f), axis.z * std::sin(ang * 0.5f), std::cos(ang * 0.5f)}; };
-+			// TRIGGER curls the fingers towards the palm, GRIP folds the thumb over; both together make a fist
-+			const f32 fcurl = std::clamp(in.trig[sd], 0.f, 1.f) * 1.45f;
-+			out[FG] = {m.knuckle[sd], hand_pt(m.knuckle[sd]), qnorm(qmul(turn(normalize(cross(fc, palm)), fcurl), qhr)), {0, 1, 0}, 1.f, hs};
++			// As your own fingers move on a Quest controller: GRIP curls the other fingers into the palm and folds the thumb over,
++			// TRIGGER bends the index finger alone; both together make a fist
++			const vec3 curl_axis = normalize(cross(fc, palm));
++			const f32 fcurl = std::clamp(in.grip[sd], 0.f, 1.f) * 1.45f;
++			out[FG] = {m.knuckle[sd], hand_pt(m.knuckle[sd]), qnorm(qmul(turn(curl_axis, fcurl), qhr)), {0, 1, 0}, 1.f, hs};
++			const f32 icurl = std::clamp(in.trig[sd], 0.f, 1.f) * 1.45f;
++			out[IX] = {m.knuckle[sd], hand_pt(m.knuckle[sd]), qnorm(qmul(turn(curl_axis, icurl), qhr)), {0, 1, 0}, 1.f, hs};
 +			const vec3 tdir = rotate(qhr, normalize(vec3{m.thumb[sd].x * 0.6f, 0.f, 0.8f}));   // the thumb points forward and out
 +			const f32 tcurl = std::clamp(in.grip[sd], 0.f, 1.f) * 1.1f;
 +			out[TH] = {m.thumb[sd], hand_pt(m.thumb[sd]), qnorm(qmul(turn(normalize(cross(tdir, palm)), tcurl), qhr)), {0, 1, 0}, 1.f, hs};
