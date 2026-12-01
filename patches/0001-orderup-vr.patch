@@ -573,10 +573,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..f6210b75c
+index 000000000..95417b6d9
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,11170 @@
+@@ -0,0 +1,11202 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -966,6 +966,7 @@ index 000000000..f6210b75c
 +			bool cam_this_frame = false;
 +			bool x3_ready = false, x2_ready = false;
 +			u32 n_dim = 0;   // full-screen flat layers left out (dimming, fades)
++			bool cat_hide = false, cat_food = false;   // the scripts' catalogue placed the flat draw being matched (not drawn / over the food)
 +			mat4 X3, X2;
 +
 +			vec3 up{0.f, 1.f, 0.f};
@@ -6921,7 +6922,7 @@ index 000000000..f6210b75c
 +				// Left stick click: recentre (screen and game camera). The view mode is chosen once, on the card after PLAY.
 +				const u64 now_ms = GetTickCount64();
 +				const bool lclick = get_bool(xr, xr.stick_click, xr.hand_path[0]), rclick = get_bool(xr, xr.stick_click, xr.hand_path[1]);
-+				const bool both_sticks = g_steamvr && lclick && rclick;
++				const bool both_sticks = lclick && rclick;   // (on every runtime: a click of both sticks is never a recentre plus a SELECT)
 +				if (both_sticks) xr.sticks_chord = true;
 +				if (lclick)
 +				{
@@ -7815,7 +7816,10 @@ index 000000000..f6210b75c
 +				xr.start_was = menu_btn;
 +				out.start = now_ms < xr.start_hold_until;
 +				if (out.start) xr.input_tick = now_ms;
-+				out.select =g_steamvr ? now_ms < xr.select_pulse_until : (rclick && !xr.sticks_chord);
++				// SELECT reaches the game only in its menus. The game answers SELECT with its PS Move calibration screen ("Player 1 /
++				// Calibrating...", the game paused): your recentre clicks sent it in the middle of cooking (2026-12-01 10:48:17 stick click,
++				// 10:48:18 calibration). None of the game's scripts uses SELECT (decompiled: no select event anywhere).
++				out.select = xr.menu_open && !lclick && (g_steamvr ? now_ms < xr.select_pulse_until : (rclick && !xr.sticks_chord));
 +
 +				update_exit_button(xr, now_ms);
 +				// The hand holding or squeezing the EXIT button (or closed over your shoulder to take it out) does not grab food
@@ -9019,9 +9023,12 @@ index 000000000..f6210b75c
 +						if (dot(d, d) < 0.35f * 0.35f && s.held.size() < 8) s.held.push_back({c.tex, c.o, d, c.o, false});
 +					}
 +					const vec3 dh = o - s.hand_view;
-+					vr_log("Grab: %zu parts in your hand (%s, %.0f cm from your hand, at %.2f %.2f on the game's screen, %.2f units from its camera)", s.held.size(),
++					// (and where your hand is in the game camera's space: the food lines up with your hand on the game's screen in every
++					// grab of the 2026-12-01 session, yet was 1.0-1.5 m from it; this says whether depth or the side is off)
++					vr_log("Grab: %zu parts in your hand (%s, %.0f cm from your hand, at %.2f %.2f on the game's screen, %.2f units from its camera; "
++						"your hand %.2f %.2f %.2f, your eyes %.2f %.2f %.2f, the food %.2f %.2f %.2f in its camera's space, %zu things drawn)", s.held.size(),
 +						how == 1 ? "touched" : how == 2 ? "seen behind your hand" : "under the game's pointer", std::sqrt(dot(dh, dh)) * unit_m * 100.f,
-+						best->nx, best->ny, -o.z);
++						best->nx, best->ny, -o.z, s.hand_view.x, s.hand_view.y, s.hand_view.z, s.eye_view.x, s.eye_view.y, s.eye_view.z, o.x, o.y, o.z, s.hold_cands.size());
 +					{
 +						// (the summary: how many grabs found food at the hand, and how far the food was otherwise)
 +						const f32 cm = std::sqrt(dot(dh, dh)) * unit_m * 100.f;
@@ -10966,9 +10973,22 @@ index 000000000..f6210b75c
 +					const uitree::elem* best = nullptr;
 +					f32 best_iou = 0.5f;
 +					bool meter_piece = false;   // it is a doneness meter's piece (those go over the food, never onto a card)
++					bool hide_piece = false;    // it draws an element that means nothing in VR (the game's cursor, a dark band)
 +					for (const auto& e : *s.elems)
 +					{
 +						if (!e.cat) continue;
++						// (the scripts' catalogue: texts and grades over the food go where the meters go; the cursor, the
++						// split-screen dividers and the bands behind the game's bars are not drawn)
++						if (e.cat == uitree::C_FOOD || e.cat == uitree::C_HIDE)
++						{
++							const f32 ix2 = std::min(dx1, e.x1) - std::max(dx0, e.x0), iy2 = std::min(dy1, e.y1) - std::max(dy0, e.y0);
++							if (ix2 > 0.f && iy2 > 0.f)
++							{
++								const f32 in2 = ix2 * iy2, ea2 = (e.x1 - e.x0) * (e.y1 - e.y0);
++								if (in2 / (da + ea2 - in2) >= 0.5f) (e.cat == uitree::C_FOOD ? meter_piece : hide_piece) = true;
++							}
++							continue;
++						}
 +						// (inside an open menu only its own elements; out of one, a menu-named element such as a small pause icon
 +						// is drawn where it is, not on the menu panel)
 +						if ((e.cat == uitree::C_MENU) != menu_up) continue;
@@ -10998,6 +11018,8 @@ index 000000000..f6210b75c
 +								return r;
 +							}
 +					}
++					s.cat_hide = !best && hide_piece;
++					s.cat_food = !best && meter_piece && !menu_up;
 +					if (best)
 +					{
 +						const int c = best->cat;
@@ -11047,7 +11069,17 @@ index 000000000..f6210b75c
 +						}
 +					}
 +				}
-+				if (menu_up || (wn > 0.7f && hn > 0.7f)) region = 3;                       // cards, menus, overlays: in front
++				// (the catalogue knows this piece: it is not drawn, or it goes over the food; no guessing from where it is on the screen)
++				if (s.cat_hide && !s.cat_food)
++				{
++					s.cat_hide = false;
++					std::memset(x, 0, sizeof(f32) * 16);
++					return 6;
++				}
++				const bool cat_food = s.cat_food;
++				s.cat_food = s.cat_hide = false;
++				if (cat_food) {}
++				else if (menu_up || (wn > 0.7f && hn > 0.7f)) region = 3;                       // cards, menus, overlays: in front
 +				else if (cyn > 0.55f) region = 0;                                           // tickets along the top: the rail
 +				else if (cxn < -0.4f) region = 1;                                           // small things on the left
 +				else if (cxn > 0.4f) region = 2;                                            // small things on the right
@@ -15427,12 +15459,382 @@ index 000000000..8e1a85400
 +		return ok;
 +	}
 +}
+diff --git a/rpcs3/Emu/Io/OrderUpVR_uicatalog.inl b/rpcs3/Emu/Io/OrderUpVR_uicatalog.inl
+new file mode 100644
+index 000000000..7bc864d35
+--- /dev/null
++++ b/rpcs3/Emu/Io/OrderUpVR_uicatalog.inl
+@@ -0,0 +1,364 @@
++// Order Up VR: the VR place of every UI element the game's scripts create (generated by
++// tools/re/ui_roles.py from the decompiled scripts; do not edit). Name hash (~crc32 of the element's name)
++// -> uitree::category. Sorted by hash for a binary search.
++// Included inside namespace uitree.
++
++struct cat_entry { u32 hash; u8 cat; };
++inline constexpr cat_entry ui_catalog[] = {
++	{0x00074b27, 5}, {0x0023c55c, 9}, {0x002a272c, 1}, {0x008885f4, 9}, {0x00bc63d7, 9}, {0x00e5b839, 10},
++	{0x00ffdb0c, 9}, {0x011a6525, 9}, {0x01e84f1d, 10}, {0x01f9b8a2, 8}, {0x020bdbeb, 9}, {0x022bf2da, 9},
++	{0x0283a3ae, 9}, {0x029eb14b, 9}, {0x02aab08a, 9}, {0x02b22985, 9}, {0x02b2b24b, 11}, {0x02bfb157, 9},
++	{0x02cb79f0, 10}, {0x03302aca, 10}, {0x03332967, 9}, {0x035378a6, 10}, {0x035cdb7c, 9}, {0x03740e15, 5},
++	{0x039e7169, 9}, {0x03ab7d21, 9}, {0x03cbed5d, 9}, {0x04161618, 9}, {0x04311f65, 9}, {0x043ebcbf, 10},
++	{0x0488aca4, 9}, {0x04c6b938, 9}, {0x050c3f19, 9}, {0x0535dc83, 9}, {0x05535462, 9}, {0x058377e1, 10},
++	{0x059eeeda, 11}, {0x05a0c914, 9}, {0x05eb7ca1, 9}, {0x05f37552, 9}, {0x0631c177, 8}, {0x0664339e, 9},
++	{0x066a947d, 9}, {0x0677a13c, 9}, {0x06784e88, 9}, {0x0684a785, 9}, {0x06858b04, 10}, {0x06947cbb, 8},
++	{0x06b8edbe, 9}, {0x06c78a6c, 9}, {0x0747e335, 1}, {0x074b2734, 5}, {0x076a8f3e, 5}, {0x07887c20, 10},
++	{0x07a1fe4a, 9}, {0x07d1a7ce, 9}, {0x07d88c59, 9}, {0x07e541ed, 9}, {0x083effb5, 9}, {0x0899f586, 9},
++	{0x08a3c6ba, 9}, {0x08b626c5, 9}, {0x090a2ffc, 9}, {0x091211d6, 9}, {0x093d2e0d, 9}, {0x0949c589, 9},
++	{0x0953f412, 10}, {0x09545a37, 12}, {0x09753feb, 9}, {0x09b1070c, 5}, {0x09d6e8cf, 9}, {0x09fc9582, 9},
++	{0x0a1c0d1c, 9}, {0x0a1c2d29, 9}, {0x0a4040ee, 5}, {0x0a86313d, 9}, {0x0a8666e1, 10}, {0x0a9f58ad, 9},
++	{0x0ac2423e, 5}, {0x0af2fbdf, 10}, {0x0b0679e0, 3}, {0x0b1a7329, 8}, {0x0b7d35db, 10}, {0x0bb1faf1, 9},
++	{0x0bba2bdb, 9}, {0x0be3b2a3, 9}, {0x0c10f1c2, 10}, {0x0c453979, 9}, {0x0c75bed7, 9}, {0x0c855d4e, 9},
++	{0x0cd7efc2, 9}, {0x0d0a8a52, 12}, {0x0d2d84f7, 5}, {0x0d71e930, 9}, {0x0d763297, 9}, {0x0d87534e, 9},
++	{0x0d8d6a07, 10}, {0x0d9f3fc6, 10}, {0x0daf8627, 5}, {0x0de4fd6a, 9}, {0x0deba2f8, 10}, {0x0debf524, 9},
++	{0x0df2200f, 9}, {0x0df7ec3b, 9}, {0x0dfdc83e, 9}, {0x0e399e2e, 12}, {0x0e435c06, 9}, {0x0e91519b, 9},
++	{0x0ef1af1e, 1}, {0x0f4c8847, 9}, {0x0f51e603, 9}, {0x0f533bac, 9}, {0x0fc1ed17, 9}, {0x0fce02a3, 9},
++	{0x1011eac7, 9}, {0x101940c8, 8}, {0x109eabbc, 1}, {0x10bfceb1, 9}, {0x10e9b913, 10}, {0x10f2d170, 9},
++	{0x11408f75, 10}, {0x11a9aeb3, 9}, {0x11ad24af, 10}, {0x12143993, 12}, {0x12a07645, 9}, {0x12c6bdea, 9},
++	{0x12d61758, 9}, {0x1306c61a, 9}, {0x130cd68b, 10}, {0x136661bc, 9}, {0x13bc064a, 10}, {0x13ed0fd8, 9},
++	{0x140d2168, 9}, {0x143da2c5, 9}, {0x1440da14, 12}, {0x1480cbc1, 9}, {0x14872673, 9}, {0x1499df20, 5},
++	{0x14c58f76, 9}, {0x14d08ecf, 9}, {0x14d39be8, 9}, {0x1579fd8a, 12}, {0x15a10c53, 10}, {0x15b06db3, 10},
++	{0x15bbd341, 9}, {0x160c68c7, 5}, {0x160e16dd, 9}, {0x162d4b6c, 10}, {0x16c48a9f, 9}, {0x17193da4, 9},
++	{0x172ae8d0, 9}, {0x1763b092, 9}, {0x177484d1, 8}, {0x17847d0a, 10}, {0x179f1569, 9}, {0x17dc64cc, 9},
++	{0x17f36fa5, 1}, {0x181b6884, 10}, {0x184854fa, 9}, {0x1886423c, 9}, {0x1892581a, 8}, {0x18b2c400, 10},
++	{0x190d0006, 11}, {0x192044ce, 9}, {0x19449d5b, 9}, {0x1a281826, 9}, {0x1a3bb9ef, 10}, {0x1a425712, 5},
++	{0x1a6bc64f, 9}, {0x1a7ac7a8, 9}, {0x1a84453d, 2}, {0x1a90e167, 9}, {0x1aba9aa0, 10}, {0x1ac0fc65, 9},
++	{0x1ad8e71d, 9}, {0x1b029652, 9}, {0x1b1ca9e5, 9}, {0x1b30c39b, 9}, {0x1b527703, 9}, {0x1b6be581, 10},
++	{0x1b85866c, 10}, {0x1ba275b8, 12}, {0x1bc78b69, 9}, {0x1bd3741a, 9}, {0x1bd59103, 10}, {0x1bd9f03c, 9},
++	{0x1c062198, 10}, {0x1c6f524b, 9}, {0x1c830ebd, 9}, {0x1cafb26b, 9}, {0x1cb8551a, 10}, {0x1ce84275, 10},
++	{0x1d2f930b, 5}, {0x1d567df6, 10}, {0x1d9f2db0, 9}, {0x1d9f3e88, 9}, {0x1dab1dda, 7}, {0x1dad387c, 9},
++	{0x1dd75eb9, 10}, {0x1de98124, 2}, {0x1dfd257e, 9}, {0x1e4d80d7, 9}, {0x1e665bcd, 9}, {0x1ec2c8fa, 8},
++	{0x1ef073f2, 9}, {0x1f2590e3, 9}, {0x1f3c03d0, 9}, {0x1f41b0e5, 9}, {0x1f76ac9d, 10}, {0x1f87a914, 9},
++	{0x1f8955af, 9}, {0x1f9b8a2b, 9}, {0x1fdf0019, 10}, {0x1feb8625, 9}, {0x1fff9c03, 8}, {0x20071932, 9},
++	{0x2020d295, 9}, {0x20471dd2, 9}, {0x208420db, 9}, {0x2089f2a3, 2}, {0x208b6800, 10}, {0x2093bc3c, 9},
++	{0x20bfe6d2, 5}, {0x20c2ae11, 9}, {0x20e2ba3d, 9}, {0x20f08eaf, 9}, {0x20f38146, 9}, {0x21095ad2, 12},
++	{0x2120d00a, 9}, {0x212820c3, 10}, {0x212bcf75, 9}, {0x214b63cd, 9}, {0x2157053f, 10}, {0x2189be2c, 9},
++	{0x21b979df, 10}, {0x2200a490, 9}, {0x224c5f5d, 12}, {0x22541cd7, 10}, {0x2258adc6, 10}, {0x227677ae, 9},
++	{0x2292b2c0, 9}, {0x22a40464, 9}, {0x22e6d944, 10}, {0x22f91e67, 10}, {0x23020296, 9}, {0x231ddda2, 9},
++	{0x234ef053, 12}, {0x23598756, 9}, {0x2360c679, 9}, {0x23691740, 10}, {0x237aa62a, 9}, {0x23cd5a1d, 9},
++	{0x23cf6bd7, 5}, {0x2404d359, 10}, {0x24574d9a, 9}, {0x246fc68f, 9}, {0x247019bb, 9}, {0x2472124f, 9},
++	{0x24a09e04, 9}, {0x24a2afce, 5}, {0x24b292a4, 9}, {0x24c1baca, 9}, {0x251f6de4, 8}, {0x25219b44, 12},
++	{0x253569df, 10}, {0x256d6089, 9}, {0x256d7810, 9}, {0x258b1d5d, 10}, {0x2594da7e, 10}, {0x25b01b55, 9},
++	{0x25c9c07d, 9}, {0x262cbcb6, 9}, {0x2645e4da, 10}, {0x264c8e01, 12}, {0x264d1413, 9}, {0x26c17eed, 9},
++	{0x26d4bdc6, 10}, {0x26dc9efe, 9}, {0x27361374, 9}, {0x276add2b, 9}, {0x27700a2a, 9}, {0x2771087a, 9},
++	{0x27748ca6, 9}, {0x278f7e24, 9}, {0x27a5dc94, 10}, {0x27af6a08, 9}, {0x27d222cb, 5}, {0x27db8989, 9},
++	{0x27e436ba, 2}, {0x28057497, 9}, {0x283f7a55, 9}, {0x2866238c, 5}, {0x28708a79, 10}, {0x28ab4f50, 9},
++	{0x28e14914, 10}, {0x2909aaf9, 5}, {0x291b9a1a, 10}, {0x293d242b, 10}, {0x293fbe88, 2}, {0x296d2343, 9},
++	{0x297e54a6, 10}, {0x29ca759e, 10}, {0x29e72bdc, 9}, {0x2a07a708, 9}, {0x2a272c30, 1}, {0x2a2cc924, 9},
++	{0x2ab44ebd, 9}, {0x2ac0ce80, 9}, {0x2b40f90c, 9}, {0x2b4f524c, 10}, {0x2b65eea9, 9}, {0x2b6d6ee8, 12},
++	{0x2bb6f022, 9}, {0x2bc03b85, 9}, {0x2c082ab0, 9}, {0x2c3d5176, 10}, {0x2c7f8c56, 9}, {0x2c972ac5, 9},
++	{0x2cadff9c, 9}, {0x2cc41c33, 9}, {0x2cdb343b, 9}, {0x2ce1a440, 9}, {0x2d14e3e5, 5}, {0x2d1d156b, 9},
++	{0x2d39b4f7, 9}, {0x2d551e39, 9}, {0x2d6a6311, 9}, {0x2dce8adc, 9}, {0x2e1390bf, 10}, {0x2e39320f, 9},
++	{0x2e466557, 5}, {0x2e50e032, 10}, {0x2e765e03, 10}, {0x2ea7b187, 10}, {0x2ec67914, 10}, {0x2f0be795, 5},
++	{0x2f15bca2, 9}, {0x2f1d4e60, 10}, {0x2f8c8d0d, 10}, {0x2fa00adf, 7}, {0x2fc68b49, 9}, {0x2fca0578, 9},
++	{0x2ffb5838, 9}, {0x300cc7b9, 7}, {0x300f4a1f, 10}, {0x30249eba, 9}, {0x302cc3aa, 9}, {0x30505401, 9},
++	{0x3054f009, 10}, {0x308b9999, 9}, {0x308cfb95, 9}, {0x3097abf5, 10}, {0x30b1234d, 9}, {0x30b7d41b, 9},
++	{0x30bcedf8, 9}, {0x30dec8d7, 10}, {0x31054be5, 9}, {0x310c38b2, 10}, {0x3111d2e9, 9}, {0x314ce6a6, 9},
++	{0x3153eebd, 8}, {0x315b2ef1, 12}, {0x3175be2c, 9}, {0x319c09eb, 9}, {0x31e6f48d, 9}, {0x31f60279, 10},
++	{0x32064c26, 9}, {0x3212070a, 0}, {0x32249d0a, 9}, {0x324e7d9c, 10}, {0x326220e3, 9}, {0x32854bba, 9},
++	{0x32950687, 9}, {0x32bb623b, 10}, {0x32cc2c39, 12}, {0x32ed5f93, 10}, {0x32f6aa9a, 10}, {0x333e1b77, 10},
++	{0x33576cb0, 9}, {0x337fc71a, 10}, {0x33b1885e, 10}, {0x33c349ac, 10}, {0x33c42611, 9}, {0x33d39084, 9},
++	{0x33d9bb8d, 5}, {0x33dc61d4, 10}, {0x33e1e6bf, 9}, {0x34120303, 10}, {0x343aa8a9, 9}, {0x3448d389, 9},
++	{0x345688bd, 9}, {0x34a9e208, 9}, {0x34b1a5cd, 10}, {0x34b47f94, 5}, {0x34be549d, 9}, {0x34c381cb, 10},
++	{0x34dc4c47, 10}, {0x350fe4fa, 9}, {0x3523b985, 10}, {0x35337018, 10}, {0x35495913, 9}, {0x356b883f, 9},
++	{0x357fc313, 0}, {0x35809b8a, 10}, {0x358d6fd1, 11}, {0x35a01e9c, 12}, {0x35d6a622, 10}, {0x35f8c29e, 9},
++	{0x36187a35, 9}, {0x3636eae8, 12}, {0x365639fe, 5}, {0x367c16f0, 9}, {0x368b3094, 9}, {0x36e273ba, 9},
++	{0x36ea05da, 9}, {0x3709c12c, 9}, {0x37393410, 10}, {0x374107b3, 9}, {0x37495aa3, 9}, {0x37628e06, 10},
++	{0x37a9dc9d, 9}, {0x37da1002, 9}, {0x37f695a2, 9}, {0x38034ee5, 9}, {0x38404e52, 10}, {0x3868f0cd, 9},
++	{0x387d8801, 10}, {0x388db1cc, 5}, {0x38b9c537, 5}, {0x38ba7499, 10}, {0x38c3f207, 9}, {0x38ea3216, 9},
++	{0x39019830, 9}, {0x390aa1d3, 9}, {0x3921e7de, 10}, {0x3922cead, 9}, {0x396884fc, 10}, {0x397baf00, 5},
++	{0x39c8169e, 9}, {0x3a1809f9, 10}, {0x3a3b10de, 0}, {0x3a6a2dff, 10}, {0x3a6ff7a6, 5}, {0x3a9b17ab, 5},
++	{0x3aa0f0c2, 10}, {0x3aa5761c, 9}, {0x3af4a15b, 9}, {0x3b33f791, 11}, {0x3b3ade6c, 9}, {0x3b3d1159, 5},
++	{0x3b40e6b1, 10}, {0x3b4f4f21, 12}, {0x3b5b13b8, 10}, {0x3b7a6012, 12}, {0x3bd1004c, 10}, {0x3c0244a0, 9},
++	{0x3c17a40b, 12}, {0x3c2d22a8, 10}, {0x3c4e8eb5, 9}, {0x3c50d540, 5}, {0x3c57e7d5, 9}, {0x3c5e3388, 11},
++	{0x3c6bbd49, 9}, {0x3cbcc455, 10}, {0x3cecf430, 9}, {0x3cfd4abd, 9}, {0x3cff1538, 9}, {0x3d37b1a9, 9},
++	{0x3d75cde0, 10}, {0x3d8ce482, 9}, {0x3d8db630, 9}, {0x3dcd34db, 10}, {0x3df6d3b2, 5}, {0x3e0540e5, 10},
++	{0x3e0778a6, 0}, {0x3e166b19, 5}, {0x3e21cce4, 9}, {0x3e2476ed, 9}, {0x3e4c23c7, 10}, {0x3e6765ca, 9},
++	{0x3e8f783b, 10}, {0x3e982703, 9}, {0x3ebee280, 9}, {0x3ef0f24e, 9}, {0x3f104c18, 10}, {0x3f2d8a4b, 10},
++	{0x3fa00ada, 9}, {0x3fca5adb, 9}, {0x3fd4012e, 5}, {0x3fd7b080, 10}, {0x3fe075d5, 5}, {0x400ef1ba, 9},
++	{0x403e0486, 10}, {0x40463725, 9}, {0x404846bd, 11}, {0x404e6a35, 9}, {0x4065be90, 10}, {0x40ab8935, 9},
++	{0x40dd2094, 9}, {0x40e60f1a, 9}, {0x40eec9b9, 5}, {0x411f4aa3, 9}, {0x4131da7e, 12}, {0x41510968, 5},
++	{0x417b2666, 9}, {0x417fa505, 9}, {0x418429ed, 10}, {0x418c0002, 9}, {0x41c0c2cd, 9}, {0x4208d46c, 9},
++	{0x42248913, 10}, {0x42487b6c, 9}, {0x424e6985, 9}, {0x426cb8a9, 9}, {0x4278f385, 0}, {0x4287ab1c, 10},
++	{0x42ca0fe6, 9}, {0x42d196b4, 10}, {0x42ef187e, 0}, {0x42efbf35, 9}, {0x42fff208, 9}, {0x4300886b, 7},
++	{0x43153395, 10}, {0x4329f689, 9}, {0x433d983f, 9}, {0x438e07e6, 9}, {0x43aed29e, 9}, {0x43b34f02, 5},
++	{0x43b6955b, 10}, {0x43b9640b, 9}, {0x43c4b15d, 10}, {0x43c79aca, 9}, {0x43db7cd1, 10}, {0x43e2c51f, 9},
++	{0x44505c26, 9}, {0x4478f78c, 10}, {0x4485ab01, 9}, {0x44b6b8c8, 10}, {0x44c31687, 9}, {0x44d1e6a9, 1},
++	{0x44d2aaf3, 9}, {0x44d43314, 9}, {0x44d4a012, 9}, {0x44db5142, 10}, {0x44de8b1b, 5}, {0x45017cb0, 9},
++	{0x4515379c, 0}, {0x4523ad9c, 9}, {0x45494d0a, 10}, {0x45651075, 9}, {0x4565a4f3, 9}, {0x45923611, 9},
++	{0x45963cf3, 9}, {0x45bc52ad, 10}, {0x45cb1caf, 12}, {0x45ea6f05, 10}, {0x45f19a0c, 10}, {0x460b0824, 10},
++	{0x4616e27f, 9}, {0x465c1e67, 12}, {0x46728eba, 9}, {0x46e1c41b, 9}, {0x46f132ef, 10}, {0x46f81dc5, 9},
++	{0x46faabf3, 9}, {0x47087a89, 10}, {0x4723ae2c, 9}, {0x472bf33c, 9}, {0x472dbd31, 9}, {0x47403619, 9},
++	{0x4753c09f, 10}, {0x4760daf0, 9}, {0x47909b63, 10}, {0x4797a12e, 9}, {0x47b0e48d, 9}, {0x47bbdd6e, 9},
++	{0x47d4ac17, 9}, {0x47d9f841, 10}, {0x47ef4aac, 9}, {0x48004122, 9}, {0x4812a13f, 9}, {0x48177c8e, 10},
++	{0x482abadd, 10}, {0x48645c01, 9}, {0x48cd6a4d, 9}, {0x48d08016, 10}, {0x48d331b8, 5}, {0x48e74543, 5},
++	{0x49027073, 10}, {0x49115b8f, 5}, {0x492512c3, 9}, {0x494b1351, 10}, {0x495090b6, 9}, {0x4960555c, 9},
++	{0x4968ec52, 9}, {0x498848ad, 10}, {0x49eeb037, 9}, {0x49f48d09, 9}, {0x4a1f9fcd, 9}, {0x4a2ca10a, 3},
++	{0x4a351a23, 9}, {0x4a3ec732, 9}, {0x4a512442, 9}, {0x4a72fd76, 10}, {0x4a7ebb5b, 9}, {0x4a8bd414, 9},
++	{0x4abc0dde, 9}, {0x4aca044d, 10}, {0x4ad9a93b, 9}, {0x4af1e324, 5}, {0x4b10949d, 12}, {0x4b29bb49, 9},
++	{0x4b2a123e, 10}, {0x4b41f8ef, 9}, {0x4b49be23, 9}, {0x4b57e5d6, 5}, {0x4b59031e, 11}, {0x4b6435bc, 9},
++	{0x4bbbf4c3, 10}, {0x4bf825ae, 9}, {0x4c34c707, 11}, {0x4c3725c4, 9}, {0x4c3a21cf, 5}, {0x4c47d627, 10},
++	{0x4c5c232e, 10}, {0x4c72bfa0, 9}, {0x4c7d5084, 12}, {0x4c8207e3, 6}, {0x4cbc2c1a, 9}, {0x4cd630da, 10},
++	{0x4d1f396f, 10}, {0x4d28e201, 9}, {0x4d2d3519, 0}, {0x4d64a1c9, 9}, {0x4d68c730, 5}, {0x4d6a641d, 9},
++	{0x4d6d1d69, 10}, {0x4d9c273d, 5}, {0x4da7c054, 10}, {0x4def5aa8, 9}, {0x4e06a8a6, 9}, {0x4e0d9145, 9},
++	{0x4e26d748, 10}, {0x4e49e481, 12}, {0x4e62e5ea, 9}, {0x4e6fb46a, 10}, {0x4e7c9f96, 5}, {0x4ec5d434, 4},
++	{0x4ef2d38c, 9}, {0x4f0e1e9d, 9}, {0x4f28c5a0, 9}, {0x4f477ec4, 10}, {0x4f5335ea, 9}, {0x4f7ab897, 10},
++	{0x4f8a815a, 5}, {0x4f95a3c7, 9}, {0x4fbd440f, 10}, {0x4fbef5a1, 5}, {0x4fc4c291, 9}, {0x506dedbd, 9},
++	{0x507bd56d, 11}, {0x50884eb2, 9}, {0x50a2ec02, 10}, {0x50a85a9e, 9}, {0x50d5125d, 5}, {0x50e3062c, 2},
++	{0x513d3163, 9}, {0x5142d44c, 10}, {0x514a2485, 9}, {0x51d38d50, 10}, {0x5226abd2, 12}, {0x52325949, 10},
++	{0x525b8d5c, 9}, {0x5267b2d3, 9}, {0x526a4886, 9}, {0x526a501f, 9}, {0x528c2dcb, 10}, {0x5293eae8, 10},
++	{0x529ac9cc, 9}, {0x52ab5562, 9}, {0x52b72bc3, 9}, {0x52cef0eb, 9}, {0x52e5827c, 0}, {0x5303e3cf, 10},
++	{0x530a32f6, 9}, {0x53319112, 5}, {0x5368f619, 9}, {0x53749bef, 9}, {0x5377292d, 9}, {0x53a59f58, 5},
++	{0x53a7ae92, 9}, {0x53b4a15e, 12}, {0x53c2987a, 9}, {0x53f8b837, 9}, {0x54053200, 9}, {0x541aed34, 9},
++	{0x542f96cf, 9}, {0x5449c0c5, 12}, {0x546e27d6, 10}, {0x5471555c, 9}, {0x5478f3e3, 9}, {0x54c85b41, 5},
++	{0x54ca6a8b, 9}, {0x54fcb706, 11}, {0x55079406, 9}, {0x550b3913, 8}, {0x554b6fcb, 12}, {0x555f9d50, 10},
++	{0x55714738, 9}, {0x55730893, 5}, {0x55a334f2, 9}, {0x55e1e9d2, 10}, {0x55fe2ef1, 10}, {0x560e6a44, 12},
++	{0x5627e09c, 9}, {0x562f1055, 10}, {0x564a1390, 9}, {0x565035a9, 10}, {0x56be4949, 10}, {0x56cd99b0, 9},
++	{0x570029a4, 9}, {0x570be905, 9}, {0x57216fe4, 11}, {0x575cffad, 9}, {0x578c5896, 10}, {0x578ec235, 2},
++	{0x5798e6b3, 9}, {0x579b7748, 9}, {0x57b8d644, 5}, {0x57c59e87, 9}, {0x57df0457, 9}, {0x57e58aab, 9},
++	{0x580cd703, 5}, {0x581a7ef6, 10}, {0x582f96a9, 9}, {0x583ed82f, 7}, {0x585fc0d5, 9}, {0x588bbd9b, 10},
++	{0x58c1bbdf, 9}, {0x58fc68ae, 9}, {0x5914a029, 10}, {0x593e0299, 9}, {0x5957d0a4, 10}, {0x59716e95, 10},
++	{0x59a08111, 10}, {0x5a020e22, 9}, {0x5a13d373, 5}, {0x5a3289f9, 9}, {0x5a6d5387, 9}, {0x5a7b6a2a, 9},
++	{0x5abb7f84, 10}, {0x5b0f1a26, 9}, {0x5b3a61e0, 10}, {0x5b78bcc0, 9}, {0x5baacf0a, 9}, {0x5bc73085, 9},
++	{0x5bdc04ad, 9}, {0x5c434524, 9}, {0x5c4862da, 10}, {0x5c62de3f, 9}, {0x5c6a5e7e, 12}, {0x5c82fb07, 9},
++	{0x5c961d4a, 9}, {0x5cb1c0b4, 9}, {0x5cc70b13, 9}, {0x5cde1641, 9}, {0x5cf770f7, 9}, {0x5d00979e, 9},
++	{0x5d42b5b5, 9}, {0x5d5215bf, 9}, {0x5d522cf0, 9}, {0x5db37e2b, 9}, {0x5dd75916, 11}, {0x5e0e9a6f, 5},
++	{0x5e1caa8c, 10}, {0x5e388e1e, 2}, {0x5e3a14bd, 10}, {0x5e796430, 10}, {0x5e914026, 2}, {0x5ec4d0ee, 9},
++	{0x5ecd4508, 10}, {0x5ef06a52, 9}, {0x5f0200e9, 3}, {0x5f2ce360, 9}, {0x5f61131a, 5}, {0x5f63dcc7, 9},
++	{0x5f77baef, 10}, {0x5fa6bbd7, 9}, {0x5fac7fc6, 9}, {0x5fe67982, 10}, {0x604edd21, 10}, {0x6073b447, 8},
++	{0x60834d9c, 10}, {0x60acb0d8, 9}, {0x60f45f33, 1}, {0x6107f390, 5}, {0x6109264b, 9}, {0x612a7bfa, 10},
++	{0x613d3abc, 5}, {0x61caf19a, 9}, {0x61f4faf8, 9}, {0x61fe086b, 9}, {0x61fe5a0c, 9}, {0x620e91f5, 9},
++	{0x623aff7d, 9}, {0x626958cf, 9}, {0x627ecd1c, 12}, {0x628e6369, 12}, {0x62b65d97, 10}, {0x62b75d25, 10},
++	{0x62bce3d7, 9}, {0x62d998ec, 9}, {0x630ed81f, 10}, {0x636db891, 4}, {0x6387fb57, 9}, {0x639eefb6, 5},
++	{0x63d7be59, 9}, {0x63ff6a7a, 9}, {0x6401f68c, 9}, {0x640be61d, 10}, {0x64261930, 11}, {0x649b120e, 5},
++	{0x64ba7a40, 9}, {0x64bea76d, 9}, {0x64ea3f4e, 9}, {0x65130905, 12}, {0x655d8ab0, 9}, {0x65a746d3, 9},
++	{0x65caae28, 9}, {0x65d127ce, 9}, {0x6647bfe3, 10}, {0x6673f72e, 9}, {0x66827ed4, 9}, {0x668792bd, 12},
++	{0x66aa1439, 10}, {0x66d1e357, 9}, {0x671e705e, 8}, {0x67286db5, 12}, {0x67999b2a, 1}, {0x67af4c80, 9},
++	{0x67b01ea9, 9}, {0x67e6859a, 9}, {0x67ee8985, 10}, {0x67f5e1e6, 9}, {0x6822a075, 9}, {0x68357bc9, 11},
++	{0x68719c0b, 10}, {0x688c9cc9, 9}, {0x689c8142, 9}, {0x68ab14b3, 9}, {0x68d8308f, 10}, {0x68e7dee5, 9},
++	{0x68ecb6b3, 9}, {0x68f8ac95, 8}, {0x69174021, 9}, {0x69265beb, 9}, {0x694ab041, 9}, {0x694f6d58, 10},
++	{0x6955a6c4, 9}, {0x696d65ca, 9}, {0x69a5bf25, 9}, {0x69c5f86c, 8}, {0x6a182e16, 9}, {0x6a28a39d, 5},
++	{0x6a2fa1c6, 9}, {0x6a40fa64, 10}, {0x6a514d60, 10}, {0x6a742a3a, 9}, {0x6aaa08ea, 9}, {0x6ad06e2f, 10},
++	{0x6aeeb1b2, 2}, {0x6afa15e8, 9}, {0x6b01110e, 10}, {0x6b0861c0, 9}, {0x6b373ed6, 10}, {0x6b6862dd, 9},
++	{0x6bbf658c, 10}, {0x6bc637b4, 9}, {0x6bcf7b7a, 9}, {0x6bef72e3, 10}, {0x6c05a6c4, 9}, {0x6c05e47d, 9},
++	{0x6c507a52, 9}, {0x6c6cd517, 10}, {0x6c6fe091, 9}, {0x6c7365f3, 9}, {0x6c82b6fa, 10}, {0x6ca5452e, 12},
++	{0x6cd2a195, 10}, {0x6cde1312, 9}, {0x6cfde839, 9}, {0x6d085504, 9}, {0x6d32dc59, 9}, {0x6d3c8979, 10},
++	{0x6d456784, 5}, {0x6d8375ab, 2}, {0x6d97d1f1, 9}, {0x6dbdaa36, 10}, {0x6dc7ccf3, 9}, {0x6e277458, 9},
++	{0x6e43adcd, 9}, {0x6e6320de, 9}, {0x6e699bc1, 9}, {0x6f1bc950, 9}, {0x6f1c5812, 10}, {0x6f4f646c, 9},
++	{0x6f8172aa, 9}, {0x6f95688c, 8}, {0x6fb5f496, 10}, {0x6feaa661, 9}, {0x6ff248e1, 9}, {0x70111079, 9},
++	{0x7040d3a3, 1}, {0x706dbfa8, 5}, {0x708f4cb6, 10}, {0x70a6cedc, 9}, {0x70c2a9a6, 9}, {0x70d69758, 9},
++	{0x70dfbccf, 9}, {0x70e2717b, 9}, {0x70fd187e, 9}, {0x717091aa, 9}, {0x717f7e1e, 9}, {0x7182bb92, 10},
++	{0x71934c2d, 8}, {0x71f2b6a6, 9}, {0x7232e70f, 10}, {0x7257d7a2, 7}, {0x7275d8b6, 9}, {0x7299de4c, 11},
++	{0x72e892f6, 7}, {0x72f445c4, 9}, {0x7321945c, 9}, {0x73362ff3, 9}, {0x73398c29, 10}, {0x73c189ae, 9},
++	{0x73eb3209, 11}, {0x74371a5c, 10}, {0x74544830, 10}, {0x745bebea, 9}, {0x7461178e, 9}, {0x74733e83, 5},
++	{0x747ce297, 9}, {0x74ac4db7, 9}, {0x759981dd, 9}, {0x75cc4966, 10}, {0x75efbf7b, 9}, {0x761d55b3, 9},
++	{0x763362ad, 9}, {0x768d441a, 9}, {0x769ba611, 9}, {0x76edc120, 9}, {0x76ef7f8b, 10}, {0x77007bb1, 5},
++	{0x772d17ba, 1}, {0x776f4fe9, 9}, {0x77813d97, 9}, {0x778fb562, 9}, {0x77bb5341, 9}, {0x77cb0ac5, 9},
++	{0x77e288af, 10}, {0x77fcdee4, 9}, {0x781cc2d1, 5}, {0x784bb8d1, 9}, {0x78540b3a, 9}, {0x788af93c, 9},
++	{0x78c6dd81, 9}, {0x78c93235, 9}, {0x78cc77d8, 9}, {0x79219783, 9}, {0x793eaeb8, 12}, {0x79869fdc, 9},
++	{0x7996610d, 9}, {0x79bc1c40, 9}, {0x79f69f88, 1}, {0x7a1e1d6e, 9}, {0x7a2ab461, 5}, {0x7a717102, 9},
++	{0x7a76d9a6, 9}, {0x7a8063d8, 9}, {0x7a980f50, 10}, {0x7a9e8602, 9}, {0x7aa8b6b1, 5}, {0x7abb0868, 8},
++	{0x7aec926e, 10}, {0x7aecc5b2, 9}, {0x7af1f0c4, 7}, {0x7b17c154, 10}, {0x7b2bcf23, 9}, {0x7b4209ef, 9},
++	{0x7b84e7e7, 9}, {0x7b90143e, 9}, {0x7bd0df54, 9}, {0x7c18e9ed, 9}, {0x7c30d5c7, 9}, {0x7c50e4ff, 9},
++	{0x7c5bff83, 9}, {0x7c7a054d, 10}, {0x7cbd1b4d, 9}, {0x7ccbc18c, 9}, {0x7cdaff5e, 10}, {0x7ced1ab1, 9},
++	{0x7cf3c8f7, 9}, {0x7d1b1dbf, 9}, {0x7d3f7cdd, 12}, {0x7d477078, 5}, {0x7d801a7f, 9}, {0x7d8101ab, 9},
++	{0x7d815677, 10}, {0x7da24557, 9}, {0x7dc572a8, 5}, {0x7ddecd67, 9}, {0x7df0e65a, 9}, {0x7df5cb49, 10},
++	{0x7e0d1f6a, 9}, {0x7e1b36a0, 9}, {0x7e1deddc, 9}, {0x7e536aa1, 12}, {0x7e54c484, 10}, {0x7e686c4e, 9},
++	{0x7ea8db7a, 9}, {0x7eabac52, 9}, {0x7eb6379a, 5}, {0x7ed1d859, 9}, {0x7efb9268, 9}, {0x7efba514, 9},
++	{0x7f39cf23, 9}, {0x7f3d9ca9, 9}, {0x7f5c069f, 9}, {0x7f65fd2e, 9}, {0x7fa4f62c, 9}, {0x7fa74f12, 9},
++	{0x7fc5a677, 9}, {0x8013cbb1, 9}, {0x801541c6, 12}, {0x802255fc, 9}, {0x8023494f, 9}, {0x80291574, 9},
++	{0x8056a482, 10}, {0x8064aad7, 9}, {0x80994c1b, 9}, {0x80db2d47, 9}, {0x80de1eae, 9}, {0x80f98790, 9},
++	{0x8112393e, 10}, {0x81410540, 9}, {0x817d88fe, 9}, {0x818f1386, 9}, {0x81978e2e, 9}, {0x819b09a0, 8},
++	{0x81bb95ba, 10}, {0x81ff92e4, 10}, {0x820bc7e8, 9}, {0x8262b43b, 10}, {0x828cd7d6, 10}, {0x82dcc0b9, 10},
++	{0x82ee7c72, 9}, {0x8332e855, 10}, {0x833a9e80, 9}, {0x834b06a8, 5}, {0x83521249, 9}, {0x838d1487, 2},
++	{0x8399b0dd, 9}, {0x83b3cb1a, 10}, {0x83c9addf, 9}, {0x83d183e6, 9}, {0x83e23e35, 11}, {0x83f93574, 9},
++	{0x84231763, 10}, {0x8426c2b1, 5}, {0x845f2c4c, 10}, {0x84a469c6, 9}, {0x84c1e043, 9}, {0x84de0f03, 10},
++	{0x84e0d09e, 2}, {0x84f474c4, 9}, {0x8504ced0, 9}, {0x850f7022, 10}, {0x8510a9db, 9}, {0x85614043, 9},
++	{0x856603f1, 9}, {0x85b104a0, 10}, {0x85d43928, 9}, {0x85d67cdd, 9}, {0x85e113cf, 10}, {0x85ea5f91, 9},
++	{0x86096211, 9}, {0x860c4d68, 9}, {0x861a8854, 9}, {0x862cc159, 9}, {0x867ffd27, 10}, {0x869f1abd, 9},
++	{0x86c8c6bb, 10}, {0x86d651a3, 10}, {0x86e2d79f, 9}, {0x86f6cdb9, 8}, {0x8744d16d, 9}, {0x874c7234, 1},
++	{0x875e7bf3, 9}, {0x8786ac4f, 9}, {0x87abde09, 9}, {0x87d9ded2, 9}, {0x87e65078, 9}, {0x880dd991, 10},
++	{0x8849decf, 10}, {0x884b1523, 9}, {0x8864752f, 9}, {0x887a6299, 9}, {0x8885f436, 9}, {0x88f7496b, 9},
++	{0x89101172, 8}, {0x8997fa06, 1}, {0x899f595f, 9}, {0x89e0e8a9, 10}, {0x89fb80ca, 9}, {0x8a05da0d, 9},
++	{0x8a2ffcf6, 9}, {0x8a6c89c2, 9}, {0x8a84a47e, 10}, {0x8ab41b6c, 9}, {0x8ae45e62, 9}, {0x8ae7d42d, 9},
++	{0x8b1d6829, 12}, {0x8b3a9bfd, 10}, {0x8b438670, 9}, {0x8b53eb9c, 9}, {0x8bde6018, 9}, {0x8bdf46e2, 9},
++	{0x8be4fde7, 9}, {0x8bea9d6d, 9}, {0x8c07488b, 10}, {0x8c42037d, 9}, {0x8c4d9e35, 11}, {0x8c70ac30, 12},
++	{0x8c887fb2, 9}, {0x8cb282fb, 9}, {0x8cd04fda, 9}, {0x8d1225ed, 9}, {0x8d3f8e45, 9}, {0x8d44eabe, 9},
++	{0x8d569cb5, 2}, {0x8d899a7b, 9}, {0x8daabbdc, 9}, {0x8e3d7bb8, 9}, {0x8e7dd56b, 8}, {0x8e8d2cb0, 10},
++	{0x8e9114a8, 9}, {0x8e9644d3, 9}, {0x8efa3e1f, 1}, {0x8f241ad6, 10}, {0x8f408192, 8}, {0x8f549bb4, 9},
++	{0x8f661938, 9}, {0x8f706046, 9}, {0x8fa95ca3, 9}, {0x901d9d1b, 9}, {0x90379865, 9}, {0x905325aa, 9},
++	{0x905d0b8d, 12}, {0x90ada364, 9}, {0x90f5c438, 9}, {0x9137ae0f, 9}, {0x915554af, 9}, {0x9157528c, 10},
++	{0x916153d8, 9}, {0x91740f04, 9}, {0x9175fa20, 9}, {0x918d4f0a, 9}, {0x91aa9700, 9}, {0x91b37294, 9},
++	{0x91c64bc7, 7}, {0x91f036d5, 9}, {0x923fd83d, 9}, {0x92746461, 10}, {0x92b37a61, 9}, {0x92dbb9c4, 9},
++	{0x92fda9db, 9}, {0x93157c93, 9}, {0x932255ea, 9}, {0x932c147d, 9}, {0x93491154, 5}, {0x938f375b, 10},
++	{0x938f6087, 9}, {0x93cb1384, 5}, {0x93fbaa65, 10}, {0x9424bf04, 9}, {0x9424d54d, 5}, {0x9478b88a, 9},
++	{0x9479a4a9, 9}, {0x9481a12e, 10}, {0x94966e7c, 10}, {0x94a6d79d, 5}, {0x94e2a49e, 9}, {0x94e2f342, 10},
++	{0x94e787f2, 9}, {0x94f5c04b, 9}, {0x9519a078, 10}, {0x952f21e5, 9}, {0x95386b21, 4}, {0x956142d3, 9},
++	{0x95debe78, 9}, {0x96117f1a, 10}, {0x9645d9fd, 9}, {0x965a6a16, 9}, {0x96c75319, 9}, {0x96e373fe, 9},
++	{0x96f63baf, 9}, {0x96fbc636, 9}, {0x9730a09a, 9}, {0x9730cf94, 12}, {0x977abbea, 9}, {0x97980021, 9},
++	{0x97b27d6c, 9}, {0x9813349f, 9}, {0x98251420, 9}, {0x9881e224, 9}, {0x98836f24, 5}, {0x988c9697, 10},
++	{0x98e11ea7, 10}, {0x98f0e918, 8}, {0x990e1a9d, 5}, {0x99237696, 1}, {0x993c43dd, 9}, {0x99438813, 9},
++	{0x995ccd29, 9}, {0x9981d44e, 9}, {0x99b5326d, 9}, {0x99c1f8fe, 9}, {0x99c56be9, 9}, {0x99eb47a6, 12},
++	{0x99ece983, 10}, {0x9a558ac6, 9}, {0x9a5a291c, 10}, {0x9a8dac13, 9}, {0x9aa22c9b, 9}, {0x9aff5d7f, 5},
++	{0x9b05364a, 9}, {0x9b3f6f74, 7}, {0x9b97e0f1, 9}, {0x9c5a1a86, 9}, {0x9cadb6e1, 9}, {0x9cd47603, 10},
++	{0x9cfa24e8, 9}, {0x9d1f47a2, 9}, {0x9d202257, 10}, {0x9d37ed05, 10}, {0x9d384edf, 9}, {0x9d54e8b5, 9},
++	{0x9d7e6fc0, 9}, {0x9dcef4a1, 9}, {0x9dcfe882, 9}, {0x9deb6d2a, 3}, {0x9e152d93, 9}, {0x9e30c952, 9},
++	{0x9e4eb28f, 1}, {0x9e63de84, 5}, {0x9e812d9a, 10}, {0x9e8a80a6, 9}, {0x9e92ddfc, 12}, {0x9ed1dde3, 9},
++	{0x9ed43445, 9}, {0x9ed8f674, 9}, {0x9eec1057, 9}, {0x9f0033a0, 9}, {0x9f3e2f5f, 9}, {0x9f7ef086, 9},
++	{0x9f8cdabe, 10}, {0x9f9d2d01, 8}, {0xa003f069, 9}, {0xa028b664, 10}, {0xa057e8a7, 9}, {0xa061d546, 10},
++	{0xa072feba, 5}, {0xa09b832b, 9}, {0xa0b0578e, 10}, {0xa0fcb2a0, 9}, {0xa1491fe8, 10}, {0xa159e91c, 9},
++	{0xa174d9bb, 10}, {0xa184e076, 5}, {0xa1b0948d, 5}, {0xa1b32523, 10}, {0xa1d13196, 9}, {0xa1d9c965, 9},
++	{0xa23440e3, 5}, {0xa23aa62b, 11}, {0xa249b70b, 10}, {0xa27331a8, 12}, {0xa2d851f6, 10}, {0xa2dd3d72, 9},
++	{0xa2f1600d, 10}, {0xa30e95cf, 10}, {0xa3115843, 10}, {0xa35b65e4, 9}, {0xa36c8d15, 9}, {0xa3785aa2, 9},
++	{0xa3924611, 5}, {0xa3a9a178, 10}, {0xa3b10afe, 12}, {0xa3d0c36c, 12}, {0xa3d29442, 12}, {0xa416ff99, 9},
++	{0xa42400c3, 9}, {0xa47c9c5a, 10}, {0xa4ad1e92, 10}, {0xa4c46561, 10}, {0xa4ff8208, 5}, {0xa51ef5b1, 12},
++	{0xa5247312, 10}, {0xa54ac594, 10}, {0xa5576232, 11}, {0xa55984fa, 5}, {0xa569bbb3, 10}, {0xa5982912, 9},
++	{0xa5b595ef, 10}, {0xa5c0de82, 0}, {0xa5d495ae, 9}, {0xa612dd86, 9}, {0xa6191da2, 10}, {0xa624dbf1, 10},
++	{0xa689f779, 12}, {0xa6a24bf1, 9}, {0xa6dd5094, 5}, {0xa6dee13a, 10}, {0xa6e9246f, 5}, {0xa6eafafa, 10},
++	{0xa70c115f, 10}, {0xa71f3aa3, 5}, {0xa745727d, 10}, {0xa76e3470, 9}, {0xa76fc04d, 9}, {0xa7784801, 7},
++	{0xa7902de6, 9}, {0xa79d3e48, 10}, {0xa7e09e07, 9}, {0xa7fe1a22, 9}, {0xa800e8f3, 9}, {0xa8188353, 9},
++	{0xa8469630, 9}, {0xa8527f4b, 12}, {0xa87cef96, 9}, {0xa897a477, 9}, {0xa8aa2502, 9}, {0xa8be5b9f, 9},
++	{0xa8c29590, 10}, {0xa8efa537, 9}, {0xa9061ba5, 10}, {0xa9126e62, 9}, {0xa9259210, 9}, {0xa92dcf00, 9},
++	{0xa94aa09c, 9}, {0xa95da1b3, 10}, {0xa9647fb4, 9}, {0xa9be85a1, 9}, {0xa9f7ce0b, 9}, {0xaa240a3a, 5},
++	{0xaa5e3d0a, 9}, {0xaa7696a0, 10}, {0xaa7f4014, 9}, {0xaa92e1be, 9}, {0xaa9668a2, 9}, {0xaab8d9e4, 10},
++	{0xaac77539, 9}, {0xaacd77ab, 9}, {0xaad0ea37, 5}, {0xaad5306e, 10}, {0xaadac13e, 9}, {0xab0f1d9c, 9},
++	{0xab19829b, 9}, {0xab1b56b0, 0}, {0xab2dccb0, 9}, {0xab472c26, 10}, {0xab6b7159, 9}, {0xab8c1a00, 9},
++	{0xab8cea00, 11}, {0xab9c573d, 9}, {0xabb23381, 10}, {0xabe40e29, 10}, {0xac03d9c4, 10}, {0xac06b540, 9},
++	{0xac2ae83f, 10}, {0xac2ff3e3, 10}, {0xac4008a9, 9}, {0xac62d985, 9}, {0xac7692a9, 0}, {0xac89ca30, 10},
++	{0xacdff798, 10}, {0xacefc8d1, 5}, {0xacf19324, 9}, {0xad1b52b9, 10}, {0xad29d753, 4}, {0xad2ba247, 9},
++	{0xad33f913, 9}, {0xad583751, 10}, {0xad72294a, 10}, {0xada0b3b2, 9}, {0xadb70527, 9}, {0xadb8f477, 10},
++	{0xadbd2e2e, 5}, {0xadcfb111, 9}, {0xadd51dfd, 10}, {0xade4386e, 9}, {0xadfab341, 9}, {0xae009096, 9},
++	{0xae0696fd, 9}, {0xae3065aa, 10}, {0xae400b19, 9}, {0xae485609, 9}, {0xae6bdfbc, 10}, {0xaea97688, 5},
++	{0xaed341b8, 9}, {0xaee86e36, 9}, {0xaf112b8f, 9}, {0xaf3fbb52, 12}, {0xaf6b1cbf, 5}, {0xaf75474a, 9},
++	{0xaf82612e, 9}, {0xaf89738d, 9}, {0xafb6fa4c, 9}, {0xafcbe2ac, 9}, {0xaff951ed, 9}, {0xb012cba0, 10},
++	{0xb0347591, 10}, {0xb070ffc0, 10}, {0xb077051c, 10}, {0xb080c450, 9}, {0xb0b804a3, 9}, {0xb0c32424, 10},
++	{0xb0df8975, 9}, {0xb15063c0, 9}, {0xb16f7236, 5}, {0xb179dbc3, 10}, {0xb1973d52, 10}, {0xb1a21eea, 9},
++	{0xb1e818ae, 10}, {0xb1f41338, 9}, {0xb26cbf13, 9}, {0xb295bb5b, 10}, {0xb2bfa198, 9}, {0xb2c96a3f, 9},
++	{0xb2f342cc, 12}, {0xb30ef6b2, 9}, {0xb357d868, 9}, {0xb36fa6e9, 9}, {0xb3a2c033, 9}, {0xb3c4d005, 9},
++	{0xb3d60ad1, 10}, {0xb41e4f4f, 9}, {0xb41f8395, 9}, {0xb433e6a0, 9}, {0xb4614f0c, 9}, {0xb46332ab, 9},
++	{0xb4a5d384, 9}, {0xb4c7db66, 9}, {0xb4eb71f3, 9}, {0xb5017b0a, 9}, {0xb58a744e, 10}, {0xb5a4ae26, 9},
++	{0xb5baeaca, 9}, {0xb5d26581, 9}, {0xb5d27d18, 9}, {0xb602b62f, 5}, {0xb6030722, 9}, {0xb6141fda, 10},
++	{0xb66ba057, 10}, {0xb67e4002, 9}, {0xb6821ec2, 9}, {0xb685dcb7, 10}, {0xb687c1dd, 9}, {0xb6c095a5, 9},
++	{0xb6cfdaf3, 9}, {0xb6d264fa, 9}, {0xb7107799, 9}, {0xb71ac105, 10}, {0xb759b188, 10}, {0xb77c47b3, 9},
++	{0xb77f0fb9, 10}, {0xb78d2fc8, 9}, {0xb7aee03d, 10}, {0xb807a28f, 9}, {0xb8217179, 10}, {0xb82981b0, 9},
++	{0xb83be627, 9}, {0xb86e3ae1, 9}, {0xb87e9115, 8}, {0xb8b02865, 10}, {0xb8cf97e8, 10}, {0xb8d93e1d, 5},
++	{0xb90e4888, 9}, {0xb9241983, 9}, {0xb980a319, 2}, {0xb9b6b768, 5}, {0xb9cbffab, 9}, {0xb9ebeb87, 9},
++	{0xba0b532c, 9}, {0xba148c18, 9}, {0xba4c001b, 9}, {0xba6046fa, 10}, {0xbab5f6d9, 10}, {0xbac40ba7, 9},
++	{0xbac63a6d, 5}, {0xbaeb80d1, 9}, {0xbb09f52a, 9}, {0xbb450ee7, 12}, {0xbb51fc7c, 10}, {0xbb69a34c, 9},
++	{0xbb860632, 9}, {0xbbad55de, 9}, {0xbbd42245, 9}, {0xbbdbf528, 9}, {0xbbef88fe, 10}, {0xbbf04fdd, 10},
++	{0xbc22dcad, 9}, {0xbc2825cc, 9}, {0xbc28cafe, 12}, {0xbc35a12f, 9}, {0xbc368e97, 9}, {0xbc3c3865, 10},
++	{0xbc55286a, 9}, {0xbc6028d4, 9}, {0xbc63d734, 9}, {0xbc643133, 9}, {0xbc824ce7, 10}, {0xbc8c7957, 9},
++	{0xbc9d8bc4, 10}, {0xbcb73721, 9}, {0xbcc091c7, 9}, {0xbd0453da, 9}, {0xbd0d82e3, 10}, {0xbd333388, 9},
++	{0xbd669735, 9}, {0xbd794801, 9}, {0xbd982fdc, 9}, {0xbda9cfbe, 9}, {0xbdabfe74, 5}, {0xbdae6704, 12},
++	{0xbdd57e80, 9}, {0xbdf16778, 9}, {0xbe18ac16, 10}, {0xbe38b15a, 9}, {0xbe4ed4e3, 11}, {0xbe638c91, 9},
++	{0xbe862f9e, 9}, {0xbe973c4b, 9}, {0xbea63bb2, 9}, {0xbec5eff4, 9}, {0xbec94392, 10}, {0xbedb7371, 5},
++	{0xbee82e81, 9}, {0xbeed6700, 2}, {0xbf208412, 10}, {0xbf4445a9, 9}, {0xbf4cb560, 10}, {0xbf7996d8, 9},
++	{0xbf97360a, 12}, {0xbfddec7c, 10}, {0xc017470f, 9}, {0xc01df193, 10}, {0xc04fd4cd, 11}, {0xc05e811e, 10},
++	{0xc0783f2f, 10}, {0xc07dde34, 11}, {0xc0a9d0ab, 10}, {0xc10586b9, 5}, {0xc1132f4c, 10}, {0xc1142371, 9},
++	{0xc139bbcc, 9}, {0xc140deb9, 9}, {0xc16c90c1, 10}, {0xc182ec21, 10}, {0xc1aaafae, 9}, {0xc1c8ea65, 9},
++	{0xc1cbb572, 9}, {0xc1f4a5ad, 9}, {0xc2064b9c, 9}, {0xc253824a, 10}, {0xc25e60d6, 9}, {0xc261fda8, 9},
++	{0xc26d61dc, 9}, {0xc28d44d8, 10}, {0xc28ff9e4, 9}, {0xc2a39eb0, 9}, {0xc2ca2cba, 9}, {0xc2d54d8e, 9},
++	{0xc2d55517, 9}, {0xc2e6d4de, 12}, {0xc2ec19ba, 5}, {0xc318b303, 9}, {0xc33a92aa, 8}, {0xc33ae30a, 9},
++	{0xc36085c3, 9}, {0xc364023d, 9}, {0xc396ad2c, 9}, {0xc3a4ba9a, 9}, {0xc3ec4165, 9}, {0xc409c624, 9},
++	{0xc42c5d38, 9}, {0xc46283ae, 9}, {0xc4a5f0a5, 9}, {0xc4ba1dc0, 9}, {0xc4d13a47, 10}, {0xc507a391, 9},
++	{0xc54a149e, 9}, {0xc56b8f85, 9}, {0xc585318e, 9}, {0xc5a84571, 9}, {0xc5b8910e, 9}, {0xc5c29296, 9},
++	{0xc5ce5aa9, 9}, {0xc5f4725a, 12}, {0xc6014080, 9}, {0xc62c5035, 11}, {0xc654973c, 9}, {0xc66842a0, 5},
++	{0xc67eeb55, 10}, {0xc6900dc4, 10}, {0xc6a52e7c, 9}, {0xc6ef2838, 10}, {0xc6f9b2c8, 9}, {0xc715fb36, 10},
++	{0xc7334507, 10}, {0xc73bf45e, 9}, {0xc770358a, 10}, {0xc7a81adf, 9}, {0xc7bf3435, 9}, {0xc7c414b2, 10},
++	{0xc81be438, 9}, {0xc843753f, 9}, {0xc84b85f6, 10}, {0xc87ea64e, 9}, {0xc8dadcea, 10}, {0xc91283fc, 9},
++	{0xc91f9c80, 10}, {0xc95bc1c7, 9}, {0xc964bc07, 9}, {0xc9811f08, 9}, {0xc99fdc1d, 9}, {0xc9a10b24, 9},
++	{0xc9ce7304, 10}, {0xc9dc43e7, 5}, {0xc9ea5796, 2}, {0xca03634c, 9}, {0xca0ab275, 10}, {0xca3823a0, 9},
++	{0xca4baa2d, 12}, {0xca61a7a3, 9}, {0xca6be91e, 0}, {0xca7974c9, 9}, {0xca7e7897, 9}, {0xcaaccee2, 5},
++	{0xcaaeff28, 9}, {0xcad24e16, 9}, {0xcadfd954, 9}, {0xcae6cb95, 9}, {0xcb2b99e4, 9}, {0xcb2ffa68, 12},
++	{0xcb3b08f3, 10}, {0xcb4f3e8e, 9}, {0xcb6301a5, 9}, {0xcb857c71, 10}, {0xcb9abb52, 10}, {0xcbaf5704, 9},
++	{0xcbb007b7, 9}, {0xcbc7a151, 9}, {0xcc0ec5bc, 9}, {0xcc423e71, 12}, {0xcc56ccea, 10}, {0xccaa6548, 9},
++	{0xccaad6dc, 9}, {0xccafbff4, 9}, {0xccb44c18, 9}, {0xcce8b868, 10}, {0xccf77f4b, 10}, {0xcd0c63ba, 9},
++	{0xcd124a8c, 9}, {0xcd13bc8e, 9}, {0xcd58199c, 9}, {0xcd67766c, 10}, {0xcd9077da, 7}, {0xcda2a1df, 9},
++	{0xcdc10afb, 5}, {0xcdc33b31, 9}, {0xcdef9744, 9}, {0xcdfb9757, 11}, {0xce09781e, 9}, {0xce87938f, 2},
++	{0xce89a274, 9}, {0xceb187fe, 5}, {0xcecccf3d, 9}, {0xceecdb11, 9}, {0xcefb977d, 9}, {0xcf2641ef, 10},
++	{0xcf2eb126, 9}, {0xcf746856, 9}, {0xcfa534d7, 9}, {0xcfb2c83b, 9}, {0xcfb718f3, 10}, {0xcfc8a77e, 10},
++	{0xcfcdb6bc, 9}, {0xcfde0e8b, 5}, {0xd00b21c9, 10}, {0xd0180a35, 5}, {0xd01df898, 9}, {0xd04242eb, 10},
++	{0xd0636140, 5}, {0xd06904e6, 9}, {0xd08d615a, 9}, {0xd0edf829, 9}, {0xd0f92ab4, 9}, {0xd11e2d34, 10},
++	{0xd123eb67, 10}, {0xd18ec7ef, 12}, {0xd193d072, 9}, {0xd19692ce, 9}, {0xd1b43b89, 9}, {0xd1b8fb5f, 9},
++	{0xd1d9d1ac, 10}, {0xd1da6002, 5}, {0xd1ee14f9, 5}, {0xd219c527, 12}, {0xd2234384, 10}, {0xd25052a4, 11},
++	{0xd25eb46c, 5}, {0xd26e8b25, 10}, {0xd2b2a579, 10}, {0xd2c09d70, 9}, {0xd2c7ee14, 0}, {0xd2d3a538, 9},
++	{0xd311cf0f, 9}, {0xd36bfd3d, 9}, {0xd37baccc, 10}, {0xd38d27af, 9}, {0xd3a5750f, 9}, {0xd3aa2e04, 10},
++	{0xd3bef91c, 9}, {0xd3c355f7, 10}, {0xd3f8b29e, 5}, {0xd409a559, 10}, {0xd41668d5, 10}, {0xd41fa6dd, 9},
++	{0xd4347867, 10}, {0xd451fb56, 9}, {0xd46bbd83, 9}, {0xd4957687, 5}, {0xd4ae91ee, 10}, {0xd4b63a68, 12},
++	{0xd4c98794, 9}, {0xd5000170, 9}, {0xd520f7f9, 9}, {0xd5337075, 5}, {0xd53d96bd, 11}, {0xd54e879d, 10},
++	{0xd574013e, 12}, {0xd58b5659, 6}, {0xd5da0de4, 9}, {0xd5df6160, 10}, {0xd5f6509b, 10}, {0xd621f163, 9},
++	{0xd64e2f7e, 10}, {0xd65ed98a, 9}, {0xd673e92d, 10}, {0xd683d0e0, 5}, {0xd6b415b5, 10}, {0xd6b7a41b, 5},
++	{0xd6ce9912, 9}, {0xd6d53f5a, 9}, {0xd704c0ff, 9}, {0xd72f86f2, 10}, {0xd7661da1, 9}, {0xd766e5d0, 10},
++	{0xd775ce2c, 5}, {0xd79cb3bd, 9}, {0xd7a1d873, 9}, {0xd7b76718, 10}, {0xd7fb8236, 9}, {0xd8161b19, 9},
++	{0xd8388bc4, 12}, {0xd84571d6, 9}, {0xd86c2c29, 5}, {0xd87277dc, 9}, {0xd88551b8, 9}, {0xd8c51473, 9},
++	{0xd937553c, 10}, {0xd9473b8f, 9}, {0xd94f669f, 9}, {0xd96cef2a, 10}, {0xd989a5da, 9}, {0xd9ae461e, 5},
++	{0xd9d4712e, 9}, {0xd9ef5ea0, 9}, {0xda1c622f, 10}, {0xda34c985, 9}, {0xda7519dc, 10}, {0xda81a24f, 9},
++	{0xda995821, 9}, {0xdaa66859, 5}, {0xdaa78324, 9}, {0xdab035b1, 9}, {0xdaba1eb8, 5}, {0xdabfc4e1, 10},
++	{0xdac597b0, 9}, {0xdad22d6b, 10}, {0xdae04afc, 9}, {0xdb0185d6, 9}, {0xdb04e952, 10}, {0xdb1cae07, 9},
++	{0xdb2dd8a9, 10}, {0xdb3b7cba, 7}, {0xdb47383f, 9}, {0xdb6529c3, 9}, {0xdb65e913, 9}, {0xdb71a23f, 0},
++	{0xdb81ac91, 9}, {0xdb8efaa6, 10}, {0xdbd7b577, 9}, {0xdbd8c70e, 10}, {0xdbe8f847, 5}, {0xdbea59d0, 9},
++	{0xdbf6a3b2, 9}, {0xdc082d0a, 9}, {0xdc15ce2f, 9}, {0xdc1c6626, 0}, {0xdc2afc26, 9}, {0xdc401cb0, 10},
++	{0xdc45ee01, 9}, {0xdc6c41cf, 9}, {0xdc8b2a96, 9}, {0xdc8bda96, 11}, {0xdc9b67ab, 9}, {0xdcb50317, 10},
++	{0xdce33ebf, 10}, {0xdd233aac, 5}, {0xdd590d9c, 9}, {0xdd71a636, 10}, {0xdd7696c1, 9}, {0xddbfe972, 10},
++	{0xddca473d, 9}, {0xddd200f8, 10}, {0xddd2c3d5, 9}, {0xddd7daa1, 5}, {0xddddf1a8, 9}, {0xddfe0db9, 9},
++	{0xde012b33, 10}, {0xde20c51f, 9}, {0xde22a286, 9}, {0xde2aff96, 9}, {0xde3a8667, 9}, {0xde5a9125, 10},
++	{0xde633d29, 9}, {0xdeb9b537, 9}, {0xdeca9acd, 9}, {0xdf1fb3c5, 9}, {0xdf554fdd, 12}, {0xdf64cd10, 9},
++	{0xdf7bdf00, 9}, {0xdf7c3159, 10}, {0xdfc5a506, 10}, {0xdfe895a1, 9}, {0xe0015da2, 9}, {0xe0348a77, 9},
++	{0xe037ff02, 12}, {0xe0692ae8, 9}, {0xe079bd22, 9}, {0xe09f30b7, 9}, {0xe0b54dfa, 9}, {0xe0ccd402, 9},
++	{0xe0cfc4ce, 9}, {0xe0d832d1, 7}, {0xe10600be, 9}, {0xe10fe0df, 10}, {0xe15d5a80, 9}, {0xe16d9222, 10},
++	{0xe1c0638f, 9}, {0xe2161c3b, 12}, {0xe21e90ee, 10}, {0xe231f0e6, 9}, {0xe272efda, 9}, {0xe2d98eee, 9},
++	{0xe2de08f8, 9}, {0xe323e5db, 5}, {0xe3662bcb, 9}, {0xe37e943f, 9}, {0xe37f881c, 9}, {0xe38691b8, 10},
++	{0xe3915eea, 10}, {0xe3a1e70b, 5}, {0xe3e59408, 9}, {0xe3e5c3d4, 10}, {0xe3f18a0d, 10}, {0xe4124c05, 9},
++	{0xe44e21c2, 5}, {0xe48807cd, 10}, {0xe4885011, 9}, {0xe4a9773d, 9}, {0xe4cc2312, 5}, {0xe4cffd87, 10},
++	{0xe4edb34c, 10}, {0xe4fc9af3, 10}, {0xe509d8ed, 9}, {0xe57354f7, 10}, {0xe590436d, 9}, {0xe59aaab1, 10},
++	{0xe5b44af7, 9}, {0xe5b83935, 10}, {0xe5fa994d, 9}, {0xe62f2d72, 9}, {0xe6309e99, 9}, {0xe650621a, 10},
++	{0xe65cc1d7, 9}, {0xe664da6a, 9}, {0xe6771041, 2}, {0xe6a25f03, 9}, {0xe6ada796, 9}, {0xe7061d60, 9},
++	{0xe709c762, 9}, {0xe730a8f3, 9}, {0xe75a3b1b, 12}, {0xe7b9583d, 9}, {0xe7dd9c21, 9}, {0xe7f2f4ae, 9},
++	{0xe82b5a9e, 9}, {0xe879c010, 9}, {0xe88bea28, 10}, {0xe9498219, 1}, {0xe964ee12, 5}, {0xe9861d0c, 10},
++	{0xe995ed6a, 12}, {0xe9bd74df, 9}, {0xe9dfc6e2, 9}, {0xe9eb20c1, 9}, {0xe9f449c4, 9}, {0xe9f4b339, 9},
++	{0xea187734, 9}, {0xea2712c1, 10}, {0xea30dd93, 10}, {0xea3970b2, 9}, {0xea3f7e49, 9}, {0xea53d823, 9},
++	{0xea99e8c9, 11}, {0xeac8d814, 9}, {0xeac9c437, 9}, {0xeadca10d, 9}, {0xeb5e8618, 7}, {0xebbcf31d, 9},
++	{0xebfd147e, 9}, {0xec0206dc, 9}, {0xec7dd6c4, 9}, {0xec8df885, 9}, {0xec90d067, 9}, {0xec94a3ba, 9},
++	{0xecdf9036, 12}, {0xed11345f, 9}, {0xed33f53a, 9}, {0xed52ba50, 9}, {0xed5d198a, 10}, {0xeda51c0d, 9},
++	{0xedf86de9, 5}, {0xee092a0b, 5}, {0xee1312df, 9}, {0xee244600, 1}, {0xee4172e5, 9}, {0xee44b885, 9},
++	{0xee6917d2, 9}, {0xee86e4d8, 9}, {0xeeb202fb, 9}, {0xeebb296c, 9}, {0xeec25b7f, 9}, {0xeeebd915, 10},
++	{0xeeec7730, 12}, {0xef0308ef, 9}, {0xef140409, 9}, {0xef86d2b2, 9}, {0xefc431c7, 9}, {0xefe62e31, 10},
++	{0xeff7d98e, 8}, {0xf043e1fb, 9}, {0xf04b42a2, 1}, {0xf0acee9f, 9}, {0xf12bf1cf, 9}, {0xf14aa194, 9},
++	{0xf14accd1, 9}, {0xf178cdb1, 10}, {0xf1cda7fc, 9}, {0xf1d16135, 10}, {0xf1e5e709, 9}, {0xf1efed07, 9},
++	{0xf1f1fd2f, 8}, {0xf203fe46, 9}, {0xf20840b4, 10}, {0xf255f8bd, 10}, {0xf2613367, 9}, {0xf2b63436, 10},
++	{0xf2e62359, 10}, {0xf321f227, 5}, {0xf32241f3, 9}, {0xf331ceec, 9}, {0xf3581cda, 10}, {0xf36ed442, 9},
++	{0xf3a35950, 9}, {0xf3d93f95, 10}, {0xf3e7e008, 2}, {0xf3f34452, 9}, {0xf40defee, 9}, {0xf41d4b1f, 7},
++	{0xf435d8c3, 10}, {0xf44c363e, 5}, {0xf45522df, 9}, {0xf48a2411, 2}, {0xf49e804b, 9}, {0xf4b4fb8c, 10},
++	{0xf4ce9d49, 9}, {0xf4f78e9b, 9}, {0xf50cf77e, 9}, {0xf5202098, 12}, {0xf53970dd, 9}, {0xf53c18e5, 9},
++	{0xf540d212, 9}, {0xf54afd44, 8}, {0xf56584ad, 10}, {0xf58be740, 10}, {0xf5dbf02f, 10}, {0xf61509a8, 10},
++	{0xf64635d6, 9}, {0xf6485f37, 12}, {0xf6882310, 9}, {0xf69c3936, 8}, {0xf6bca52c, 10}, {0xf6f8a272, 10},
++	{0xf72e25e2, 9}, {0xf7402b86, 9}, {0xf7519414, 10}, {0xf789083e, 9}, {0xf80a0807, 9}, {0xf8232a40, 10},
++	{0xf847b104, 8}, {0xf853ab22, 9}, {0xf8b3db5a, 9}, {0xf97ae5fd, 8}, {0xf9846693, 9}, {0xf98a1c26, 10},
++	{0xf98fa3fa, 9}, {0xf9917445, 9}, {0xf9a9ee07, 9}, {0xf9fce060, 9}, {0xf9fd0e89, 1}, {0xfa15157b, 9},
++	{0xfa51ac23, 2}, {0xfa8c9b43, 9}, {0xfa8eaaed, 9}, {0xfae7d1ff, 9}, {0xfb00781d, 10}, {0xfb08de83, 10},
++	{0xfb779ca6, 12}, {0xfba1c24d, 9}, {0xfbb5b26d, 9}, {0xfbc9c8c2, 10}, {0xfbd77f4c, 9}, {0xfc1a58bf, 12},
++	{0xfc1b8d56, 9}, {0xfc3dab6b, 10}, {0xfc54db0a, 9}, {0xfcae1769, 9}, {0xfcc8730e, 9}, {0xfcd87674, 9},
++	{0xfcf1e91d, 9}, {0xfd08a736, 9}, {0xfd28cc60, 9}, {0xfd2bc354, 9}, {0xfd8394e8, 10}, {0xfd8bce91, 9},
++	{0xfdb32bfa, 9}, {0xfde36ef4, 9}, {0xfe0e9fb6, 9}, {0xfe1721e4, 8}, {0xfe90ca90, 1}, {0xfe9869c9, 9},
++	{0xfe9c5877, 9}, {0xfee7d83f, 10}, {0xfefcb05c, 9}, {0xff0ae907, 10}, {0xff138de0, 9}, {0xff4eee59, 10},
++	{0xfff079fd, 9},
++};
++
++inline u8 catalog_category(u32 hash)
++{
++	const auto* b = std::begin(ui_catalog);
++	const auto* e = std::end(ui_catalog);
++	const auto* it = std::lower_bound(b, e, hash, [](const cat_entry& x, u32 h) { return x.hash < h; });
++	return it != e && it->hash == hash ? static_cast<u8>(it->cat + 1) : 0;   // 0: not in the catalogue, else category + 1
++}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_uitree.inl b/rpcs3/Emu/Io/OrderUpVR_uitree.inl
 new file mode 100644
-index 000000000..fdf04f7dd
+index 000000000..3a0a399b6
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_uitree.inl
-@@ -0,0 +1,274 @@
+@@ -0,0 +1,297 @@
 +// Order Up VR: the game's own UI, read live from its memory (BLES01470 only).
 +//
 +// Found in the game's code (EBOOT, see docs/VR_AUDIT.md "Menu system"):
@@ -15460,9 +15862,15 @@ index 000000000..fdf04f7dd
 +
 +	// What each visible game UI element is in VR (its category), and where it is on the game's 1280x720 screen
 +	// C_RECIPE: the big order card with the recipe steps (ticket_reel.csl create_big_ticket: orderbig, orderbig_ticket)
-+	enum category : u8 { C_NONE = 0, C_PLATE, C_TRASH, C_OVEN, C_PROC, C_TICKETS, C_METER, C_LEFT, C_RIGHT, C_MENU, C_RECIPE };
++	// C_HIDE: means nothing in VR (the game's 2D cursor, split-screen dividers, the dark bands behind its bars, touch-screen
++	// arrows): not drawn. C_FOOD: texts and grades the game shows over the food ("Perfect!", heads-up texts, subtitles).
++	enum category : u8 { C_NONE = 0, C_PLATE, C_TRASH, C_OVEN, C_PROC, C_TICKETS, C_METER, C_LEFT, C_RIGHT, C_MENU, C_RECIPE, C_HIDE, C_FOOD };
 +	struct elem { f32 x0, y0, x1, y1; f32 rx0, ry0, rx1, ry1; u8 cat, depth; bool btn; f32 kx0 = 0, ky0 = 0, kx1 = 0, ky1 = 0; u8 kdepth = 0;
-+		s16 parent = -1; bool dup = false, named = false; u32 vt = 0; };   // k: its card (one ticket of the reel)   // btn: a button you press   // own rectangle; its group's rectangle
++		s16 parent = -1; bool dup = false, named = false; u32 vt = 0; bool known = false; };   // known: in the scripts' catalogue
++
++	// Every element the game's scripts create, with its place in VR (generated from the decompiled scripts)
++#include "OrderUpVR_uicatalog.inl"
++	// k: its card (one ticket of the reel); btn: a button you press; own rectangle; its group's rectangle
 +	// parent: the element it sits in (its index in the list, -1: a menu's root); dup: the centred copy of the element before it
 +	// (see walk); named: the game's scripts name it; vt: its class in the game (panel, image, text, button...)
 +	inline std::mutex elems_mutex;
@@ -15574,6 +15982,9 @@ index 000000000..fdf04f7dd
 +		const u32 nh = rd32(e + 0x14c);
 +		const u8 flags = static_cast<const u8*>(vm::base(e + 0x180))[0];
 +		const auto it = g.names.find(nh);
++		// its place in VR: from the catalogue of the game's own scripts (by the script and the tree that creates it); an
++		// element the catalogue does not know (named at runtime) is part of its parent, as before
++		const u8 cc = catalog_category(nh);
 +		const f32 ox = rdf(e + 0x50) + rdf(e + 0xd0), oy = rdf(e + 0x54) + rdf(e + 0xd4);   // its offset in its parent
 +		const f32 w = rdf(e + 0x78), h = rdf(e + 0x7c);
 +		// Where it is on the screen (checked against the game's draws: the oven at offset -24 in the 1280-wide kitchen bar
@@ -15584,12 +15995,26 @@ index 000000000..fdf04f7dd
 +			depth * 2, "", it != g.names.end() ? it->second.c_str() : "?", nh, vt, flags, (flags & 4) ? " HIDDEN" : "", x, y, w, h, ox, oy);
 +		if (flags & 4) { if (log) std::fprintf(g.f, "\n"); return; }   // hidden: neither it nor its children are drawn
 +		// a telling name starts a group: this element's rectangle is the group's (it keeps its layout on its VR anchor)
-+		if (it != g.names.end())
++		if (cc)
++		{
++			const u8 c = cc - 1;
++			// inside a menu (hiring assistants, buying spices) the assistants' and spices' pictures belong to that menu
++			const bool in_menu = cat == C_MENU && c != C_MENU && c != C_HIDE;
++			if (c != cat && !in_menu)
++			{
++				cat = c;
++				if (std::isfinite(w) && w > 4.f && h > 4.f) { rx0 = x; ry0 = y; rx1 = x + w; ry1 = y + h; card = {x, y, x + w, y + h, depth, depth}; }
++			}
++		}
++		else if (it != g.names.end())
 +		{
 +			const u8 c = category_of(it->second);
 +			// inside a menu (hiring assistants, buying spices) the assistants' and spices' pictures belong to that menu
 +			const bool in_menu = cat == C_MENU && (c == C_TICKETS || c == C_LEFT || c == C_RIGHT || c == C_RECIPE);
 +			if (c && c != cat && !in_menu && std::isfinite(w) && w > 4.f && h > 4.f) { cat = c; rx0 = x; ry0 = y; rx1 = x + w; ry1 = y + h; card = {x, y, x + w, y + h, depth, depth}; }
++		}
++		if (it != g.names.end())
++		{
 +			if (ui_lines.size() < 6000 && !(flags & 4))
 +			{
 +				char l[160];
@@ -15605,14 +16030,14 @@ index 000000000..fdf04f7dd
 +		{
 +			const bool named = it != g.names.end();
 +			g.out.push_back({x, y, x + w, y + h, rx0, ry0, rx1, ry1, cat, static_cast<u8>(std::min(depth, 255)), named && is_button_name(it->second), card.x0, card.y0, card.x1, card.y1, static_cast<u8>(std::max(card.depth, 0)),
-+				static_cast<s16>(parent), false, named, vt});
++				static_cast<s16>(parent), false, named, vt, cc != 0});
 +			me = static_cast<int>(g.out.size()) - 1;
 +			// at offset 0 a narrower element may be centred in its parent instead (the ticket reel's picture is): both are matched
 +			// (the copy keeps the group and card of the element: the first ticket of the reel is at offset 0 too, and a
 +			// centred copy of it must not become a second ticket)
 +			if (ox == 0.f && w < paw - 1.f && g.out.size() < 1200)
 +				g.out.push_back({pax + (paw - w) * 0.5f, y, pax + (paw + w) * 0.5f, y + h, rx0, ry0, rx1, ry1, cat, static_cast<u8>(std::min(depth, 255)), false, card.x0, card.y0, card.x1, card.y1, static_cast<u8>(std::max(card.depth, 0)),
-+					static_cast<s16>(parent), true, named, vt});
++					static_cast<s16>(parent), true, named, vt, cc != 0});
 +		}
 +		// children: a circular list at +0x18c, only when it holds elements (images keep their texture there)
 +		const u32 head = e + 0x18c;
@@ -15631,7 +16056,7 @@ index 000000000..fdf04f7dd
 +	bool dialog_card(const elem& e)
 +	{
 +		const f32 w = e.x1 - e.x0, h = e.y1 - e.y0;
-+		return e.cat == C_NONE && e.named && !e.dup && w >= 400.f && w < 1200.f && h >= 200.f && h <= 700.f;
++		return e.cat == C_NONE && e.named && !e.known && !e.dup && w >= 400.f && w < 1200.f && h >= 200.f && h <= 700.f;
 +	}
 +	// A menu of the game: the element whose name makes it one (it does not sit in another menu), big enough to be a menu
 +	// (a small pause icon in a corner of the HUD is not one)

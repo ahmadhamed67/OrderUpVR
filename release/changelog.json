@@ -1,1068 +1,1089 @@
 ﻿[
-  {
-    "version": "0.22.0",
-    "channel": "beta",
-    "date": "2026-11-30",
-    "simple": [
-      "The restaurant no longer looks like a window with black edges when you turn your head: the picture now reaches past the edges of your view.",
-      "No more invisible walls: you can walk to every station of the kitchen.",
-      "You're no longer stood metres away from the food in restaurants whose kitchen the mod doesn't know (it used another restaurant's kitchen before).",
-      "Pausing now needs both sticks held in for about a second, so recentring can't pause the game by accident.",
-      "The PS Move calibration screen comes to you whole on the menu stand, not as loose strips over the stove."
-    ],
-    "notes": [
-      "From the 30 Nov recording (Asian restaurant): kitchen layouts are used only when their station row is within 2 game units of where the camera looks (was 6, and 12 for a kept one): the Asian restaurant had been matched to another kitchen 4-5 units off (stood 10.6 m from the camera, grabs 4-6 m from the hand). Its own layout has no named stations (only a cutting board), so it now uses the camera's look point.",
-      "Each eye's picture is rendered with a ~0.30 tan margin past the eye's field of view (max 63 deg each way; was clamped at 52 deg with no margin), so the headset's reprojection between the alternating eye frames shows restaurant instead of the picture's edge.",
-      "The stick walls (a box from the 1st-99th percentile of drawn things, in the anchor camera's axes) and the 1.5 m leash before it are gone; a 25 m leash from your placement remains.",
-      "SteamVR pause: both sticks held 0.8 s (was: both sticks clicked, or the right stick held 0.5 s): 6 accidental pauses in 20 s in the recording.",
-      "UI tree: reflection_panel (the calibration screen) counts as a menu.",
-      "New dev tool --ouvr-layouts <USRDIR\\> <out>: kitchen-like names in every layout."
-    ]
-  },
-  {
-    "version": "0.21.0",
-    "channel": "beta",
-    "date": "2026-11-30",
-    "simple": [
-      "Testers: your headset view is now recorded exactly as you see it (everything SteamVR shows you: the game, every panel and card, your hands, SteamVR's own menus) and reaches the developer while you play. Nothing in the game changes."
-    ],
-    "notes": [
-      "New ouvr_view.exe next to rpcs3.exe: an OpenVR background application that reads SteamVR's own finished picture of the left eye (its mirror texture, what the VR View window shows) 4 times a second at 640 px; it never changes what is drawn and runs as its own process so it cannot disturb the game's VR session.",
-      "Started only for an approved tester on Experimental (the tester gate); it never sends anything itself: its newest picture is the live picture, and its recording (parts of about 4 MB, ~30 s each) is uploaded through the same gate while you play; a part left at the end goes at the next start.",
-      "Ships openvr_api.dll (Valve, BSD 3-Clause)."
-    ]
-  },
-  {
-    "version": "0.20.3",
-    "channel": "beta",
-    "date": "2026-11-30",
-    "simple": [
-      "When a restaurant opens you're taken to your counter by yourself, as soon as the game's camera reaches the stations (no stick click needed).",
-      "You always stand on the cook's side of the stations, facing them, never out at the serving counter facing the dining room."
-    ],
-    "notes": [
-      "From your 30 Nov session: the first placement happened during the restaurant's opening camera (over the dining room) and stayed there until a stick click; a later recentre put you on the dining-room side of the stations because the side came from where the game's camera was.",
-      "Now: the first time the camera settles on a kitchen's stations you are placed at its counter (once per kitchen, not while holding food or in a menu); the chef's side comes from the kitchen's layout (dining tables and chairs on the other side; +z where the layout does not say; double kitchens keep the camera's side), with any turn needed to face the stations."
-    ]
-  },
-  {
-    "version": "0.20.2",
-    "channel": "beta",
-    "date": "2026-11-30",
-    "simple": [
-      "Sharing with the developer no longer gives up for the whole session if the first check fails: it checks again every 30 seconds."
-    ],
-    "notes": [
-      "The approved-list check is retried every 30 s (the first check at the start can fail when the internet isn't ready yet); nothing is sent until approval is confirmed.",
-      "Sends and the list check also try the PC's default proxy setting when the automatic one keeps failing.",
-      "The log says each gate step (Live stream: ...); --ouvr-gate-test beta checks this PC's key end to end."
-    ]
-  },
-  {
-    "version": "0.20.1",
-    "channel": "beta",
-    "date": "2026-11-30",
-    "simple": [
-      "Tester data is now locked behind one gate: only an approved tester key on Experimental can send anything, including the new session recordings and summaries."
-    ],
-    "notes": [
-      "live::post() itself refuses unless the tester is approved (live::allowed()); the recording file is only written when allowed. Self-test --ouvr-gate-test: Stable off, Experimental without key off, post refused. All data paths audited: logs, track, pictures, summaries, recordings, crash/freeze reports (also the emulator's own access-violation hook) go through OrderUpVR_live.inl."
-    ]
-  },
-  {
-    "version": "0.20.0",
-    "channel": "beta",
-    "date": "2026-11-30",
-    "simple": [
-      "Your body is your profile's chef, read straight from the game (also in the competition, which forces the male chef).",
-      "The competition kitchen has two rows of stations: you now stand at the row you cook at, not on a line across both.",
-      "Testers: each session's head, hand and button movements are recorded and sent at the start of the next session, so problems can be replayed exactly on the developer's PC without asking you to play again.",
-      "A short summary of each session is sent every 2 minutes (grabs that reached food, placements, restaurants, crashes)."
-    ],
-    "notes": [
-      "Game state from the EBOOT (docs/GAME_STATE.md): store *(0x36acb8) key 0xd2033970 Is_Male_Chef; World=*(*(0x36b430)+0xc), restaurant name *(W+0x30), competition byte W+0x459. 838 script natives mapped.",
-      "Recording: every xrLocateSpace/xrLocateViews/xrGetActionState* goes through OrderUpVR_rec.inl (record to log/ouvr_rec.bin for testers; ORDERUP_VR_REPLAY=<file> replays). Format self-test --ouvr-rec-test passes.",
-      "Interior: kitchens with several station rows are split per row (z gap > 1.2 u). Offline test --ouvr-kitchens: 9 rows in 8 kitchens, all pass (counter 0.93-0.99 m standing).",
-      "Not done: calling the game's pick-up/drop natives from each hand (they take script tables); grabbing still drives the game's own pointer onto the food at your hand."
-    ]
-  },
-  {
-    "version": "0.19.1",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "The competition no longer freezes the game: when the game looks for something that is not there, it now finds 'nothing' and carries on.",
-      "Your body is always the chef you chose in the quick setup (it used to guess from the game and picked the wrong one in the competition).",
-      "If the game ever crashes again, the exact place and the emulator's state are sent with the live test data, so it can be fixed in one go."
-    ],
-    "notes": [
-      "The 0.18.9 guard at 0x9e068 was applied (log) but the arena still froze at 0x92fd0 (15:13:26): the null read is elsewhere on that path. Now the 64 KB page under the program (0x0-0xFFFF, nothing of the game there) is mapped read-only and zero, so null+offset reads give 0 instead of an access violation; writes there still stop.",
-      "Access violations now send a live crash report with the address and dump_useful_thread_info() (registers, function).",
-      "Chef: want = menu_female always; the video-memory detection only logs (it saw male 2 / female 0 in the arena with a female profile)."
-    ]
-  },
-  {
-    "version": "0.19.0",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "The food is now within your reach: in every kitchen you stand at the counter so the food is in front of your hands, not across the counter.",
-      "Includes the fixes since 0.18.6: the crash a few seconds into some restaurants, never starting up in the sky, seated keeps the real size, height kept between recentres, steady chef, smaller tips."
-    ],
-    "notes": [
-      "Reach: the station nodes in Chef.wad are camera targets at the back of the counter; the logs of 2026-11-24 had every grab 84-181 cm (up to 955 cm) from the hand. Rule 1 now moves the stand along the row normal by how far the camera's food point lies beyond the row line (0-3 units; up to 1 unit back if it is in front), keeping the row's facing."
-    ]
-  },
-  {
-    "version": "0.18.9",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Fixed a crash a few seconds into some restaurants ('The PS3 application has likely crashed'): the game no longer freezes when a restaurant opened early by the unlock mod is missing something."
-    ],
-    "notes": [
-      "Crash 2026-11-24 14:23:59, kitchen 8c524289: F VM main_thread at 0x92fd0. The kitchen start code looks an item up by id (0x9e638 returns null when the id is not in its list) and passes it to 0x9e068, which reads 0x10(r31) from it. 0x9e068 now begins with cmpwi r3,0 / beqlr (returns 0, its own 'nothing' answer); the prologue moved down two words over its dead 'cmpwi r4,0 / beq' (r4 is the constant 0x32b430). 2 callers, no branch into the moved words. Verified by disassembling the patched image."
-    ]
-  },
-  {
-    "version": "0.18.8",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Fixed: entering the kitchen put you up at the game camera, metres in the air. You now start at the chef's eye height and are placed properly as soon as the kitchen is measured.",
-      "Seated now works like other VR games: the restaurant keeps its real size and you see from the chef's standing eyes while you sit, with the counter at your hands."
-    ],
-    "notes": [
-      "Root cause of 'raised to the sky': place_screen with no measured floor left eye_off at 0 (eyes at the camera, 3.5-4.5 units up) until the next camera place change; now eyes go 2.05 units under the camera and placement retries every second until measured.",
-      "Seated used to scale the world to the seated eye height (unit 0.77 for 1.14 m eyes, about 70% size); now unit = 1.6 m / chef eyes and a height offset, as standard seated VR."
-    ]
-  },
-  {
-    "version": "0.18.7",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Your height stays put: clicking the left stick only recentres where you stand, and a new camera view (Y) no longer moves the floor. Hold the left stick for 1.5 s to measure your height again.",
-      "Your chef no longer flips between male and female in Quick Play.",
-      "Tips, OK buttons and tabs are smaller and a little further away, so they can be read and pressed."
-    ],
-    "notes": [
-      "Height lock: place_screen measures from a kept head height (hlock_y), renewed on the first 3D view, a 1.5 s stick hold, the automatic height measurement and a headset recentre.",
-      "Chef detection: a chef is adopted only when its texture pieces are found with none of the other's, 2 scans in a row (5 to change once known).",
-      "Front panel: 0.50 m wide at 0.68 m (was 0.68 m at 0.55 m)."
-    ]
-  },
-  {
-    "version": "0.18.6",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Fixed: the big screen on the menu stand and the cards were invisible, showing only where your hand was ('invisible ink'). They now show normally, and your hands are always in front of them.",
-      "The live pictures now include the cards and screens you see."
-    ],
-    "notes": [
-      "Root cause (also behind the invisible cards in 0.18.4, which was not a SteamVR issue): draw_flats reused the lobby's bs_alpha blend state, whose write mask excludes alpha (SrcBlendAlpha ZERO / DestBlendAlpha ONE). In the body layer the alpha stays 0 except where hands were drawn, and the headset composites by that alpha. Now draw_flats has its own g_flat_bs: premultiplied colour (ONE / INV_SRC_ALPHA), alpha ONE / INV_SRC_ALPHA, write mask ALL. The cards (setup, panel, sign, controls, calibration) are back in draw_flats, so your hands are in front of all of them, and the live picture (which composites the body layer) now shows them."
-    ]
-  },
-  {
-    "version": "0.18.5",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Fixed: after Play, the quick setup and the other cards were invisible, and the game couldn't go on behind them. They show again.",
-      "If a card ever can't be shown, the quick setup steps aside after a few seconds so you can always play."
-    ],
-    "notes": [
-      "Session 007a7000 (13:30 UTC, SteamVR in Meta compatibility mode): the whole session in 'choosing' mode. The game's title screen (xr.swapchain, drawn by draw_flats) was visible, but the setup card, sign and panel (draw_card swapchains, also via draw_flats) were not, while their hit test still worked ('Quick setup: playmode = standing'). The cards are back to OpenXR quad layers; the big screen and menu stand stay in draw_flats (your hands over them). Safety: if chooser_has stays false for 6 s, the quick setup closes itself.",
-      "Known: the live pictures include the big screen but not the cards on the headset's own flat layers."
-    ]
-  },
-  {
-    "version": "0.18.4",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Your hands are never hidden behind a flat screen or card anymore. Screens and cards now behave like real objects: your hand in front covers them.",
-      "No more 'flat screen or true VR?' question after Play. Experimental always starts in true VR.",
-      "Quick setup in the headset: after Play, the VR settings appear one at a time (play position, turning, walking speed, vignette, your chef, lip sync), with a 'Don't show this again' tick. The launcher can bring it back.",
-      "You stay at your kitchen's counter. The mod no longer puts you among the customers when the game's camera looks into the dining room, and no longer moves you every few seconds.",
-      "No black screen in the lobby while the game loads, and a shorter controls card."
-    ],
-    "notes": [
-      "Session 008a6800 (12:17-12:20 UTC, seated): the kitchen was first recognised as 906a2b6d, then switched to 2d1cd440 when the camera turned to the dining room (another restaurant's station row was nearer its look point). The stand was then at the camera's look point, a customer table, about 6 times in 40 s. Now interior::pick keeps the recognised kitchen unless another matches within 1 unit, the station-row stand is accepted within max(8, 0.8 x look distance) once the floor agreed, and automatic placements (new camera place, height) keep you at the counter if the camera looks away (auto_place).",
-      "Flat pictures (big screen / menu stand, sign, controls card, calibration hint, quick setup, status panel) are no longer OpenXR quad layers. draw_flats renders them in the body/hands pass from their swapchain images (SRVs, g_sc_last), depth-tested against the hands. This works whatever the runtime does with layer order.",
-      "Chooser removed: mode3d = truevr_ok. ui::card::SETUP style (setup_tile/setup_button). Choices are written to config/orderupvr_comfort_vr.txt (read after the launcher's file); launcher 1.26.0 takes them over at start (TakeHeadsetChoices) and has a 'Show the quick setup in the headset again' button (orderupvr_setup_again.txt).",
-      "Live: the OpenXR runtime name and quick setup lines are sent as state events."
-    ]
-  },
-  {
-    "version": "0.18.3",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Launcher: switching between Stable and Experimental in Settings now shows or hides the Tester key section at once. On Stable your key is never handed to the mod."
-    ],
-    "notes": [
-      "Launcher 1.25.1: SwitchChannel calls RefreshTesterRow() and WriteVrFile(), so the visibility and config/orderupvr_live.txt (keyp= only on beta, else live=off) follow the channel immediately. Verified with the --render-ui tour (Experimental shows the section, Stable hides it)."
-    ]
-  },
-  {
-    "version": "0.18.3",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Live sharing uses a new connection that only approved testers' versions have. Older Experimental versions can no longer send anything."
-    ],
-    "notes": [
-      "New Sentry client key c21ff38a ('Approved testers (0.18.3+)'). The old key 72893c6f, built into 0.17.1-0.18.2, is deactivated in Sentry, so anything those versions send is rejected at Sentry's door, whatever is installed."
-    ]
-  },
-  {
-    "version": "0.18.2",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Settings shows whether your tester key is approved: a green tick when your sessions are shared, a red cross when the key isn't approved, amber when it can't be checked.",
-      "Your tester key is hidden while you type it and stored encrypted for your Windows account only. It's never saved as plain text."
-    ],
-    "notes": [
-      "Launcher 1.25.0: PasswordBox (SecretField style) plus a status line. Core.TesterApproved checks SHA-256 against testers.txt (no-cache) on save and whenever Settings opens. The key is stored with DPAPI CurrentUser plus entropy 'OrderUpVR tester key v1' (TesterKeyProtected; an old plain TesterKey is migrated and cleared). The launcher writes keyp=<base64 DPAPI blob>.",
-      "Mod: reads keyp= only (plain key= is no longer accepted), decodes with CryptStringToBinaryA + CryptUnprotectData using the same entropy, and wipes the decrypted copy after use."
-    ]
-  },
-  {
-    "version": "0.18.1",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "Sharing your sessions with the developer is now for invited testers only. In Experimental, Settings has a 'Tester key' field: leave it empty and nothing is ever shared. Stable no longer has the option at all."
-    ],
-    "notes": [
-      "live::enabled: streams only on the beta channel with key=<k> in config/orderupvr_live.txt whose SHA-256 is listed in https://raw.githubusercontent.com/ahmadhamed67/OrderUpVR/main/testers.txt. Checked once per run on a background thread; no key, an unknown key or no internet means off. Approving or revoking a tester is an edit of testers.txt (hashes only), no release needed.",
-      "Launcher 1.24.0: the 'share what I see' checkbox is replaced by a Tester key field, shown only on the Experimental channel. WriteVrFile writes key=... (Experimental with a key) or live=off."
-    ]
-  },
-  {
-    "version": "0.18.0",
-    "channel": "beta",
-    "date": "2026-11-24",
-    "simple": [
-      "You start at the counter of the active station, at your real height, not metres away in empty space.",
-      "The game's station camera follows you: walk or reach to another station and your hands work there. No going back to a screen.",
-      "Tickets, assistant chefs, spices and tools and the recipe card are cards on boards you can grab, carry and leave anywhere. Touch or point at a card to use it.",
-      "Menus work where you are: the main menu, lobby and map menus, Pause (Resume, Options, Quit) and dialogs open within reach. Touch them or point and pull the trigger.",
-      "Your hands are always drawn over flat screens and cards.",
-      "Grabbing picks up the food your hand is at.",
-      "The Exit button sits in your palm, its red cap springs and clicks under your finger, and the game closes immediately.",
-      "Your arms start at your real shoulders, and the Exit button only comes out on a deliberate gesture."
-    ],
-    "notes": [
-      "Built as two coordinated passes: mining sessions 006be000, 00b6c400 and 00a72000, code maps, 10 fix areas, then adversarial review. 48 findings, 36 fixed.",
-      "Root cause of 'can't function': place_screen capped the forward step at max_step 1.5 m, so with high kitchen cameras you started 7+ m from the food. Now the stand point is on the station row (interior layout, when it agrees with the camera) or the camera's look point, uncapped when looking down at a counter. Logged as 'Stand:' and shown in the picture summary.",
-      "Menu latch D1: hud_seen[3] stayed true from the menu panel's own draws, so every HUD piece went onto panel 3 for the whole kitchen. menu_open now comes from the UI tree.",
-      "Station follow: update_stations/station_press press Cross/Circle when you reach or walk past the camera's framing (hysteresis, never while gripping, holding food, in a cutscene or a menu). The direction is learned from the camera's own move.",
-      "Live: state events (logger 'state') and a longer picture summary (unit, floor source, stand rule, cards, station follow).",
-      "Untested in the headset. Pause menu detection is unconfirmed: no live UI tree of it exists yet."
-    ]
-  },
-  {
-    "version": "0.17.11",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Dialogs and menus open within arm's reach in front of you. Touch the button or point at it and pull the trigger: both work at any distance now.",
-      "If your headset gives no floor, reach down and touch the floor once with a controller: your real height is then detected and you are placed at it."
-    ],
-    "notes": [
-      "Session 05936ab (10:34-10:37 UTC): the dialog card ('Failing to spice a dish ... OK') hung within 0.75 m. Ray hits skipped panels closer than 0.75 m, and touch only counted within 6 cm in front or 8 cm behind the card, so presses did nothing (pointer inactive in views 69-70). Now ray hits work at any distance, touch counts from 10 cm in front to 15 cm behind, and a press at 15 mm. Menus and dialogs are placed 0.75 m ahead, 0.18 m below the eyes, 0.72 m wide.",
-      "Every session so far ran at unit 1.103 (no floor). Fallback: min controller height; when it is between 1.1 and 2.2 m below the eyes it becomes the floor, and the auto height runs.",
-      "Live pictures: the game eye images are cleared when not in 3D, so stale fragments no longer show in lobby or map pictures (views 26 and 37).",
-      "Seen, not fixed yet: in the arena, pointing above the game camera's view (ptr y 1.7-1.9, views 56-65) presses nothing."
-    ]
-  },
-  {
-    "version": "0.17.10",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Fixed: in the kitchen you could end up outside it, below the floor, where nothing could be reached and dialogs couldn't be pressed. The kitchen's floor and spots from the game files are now used only when they agree with the game's own camera."
-    ],
-    "notes": [
-      "Session 0583488b (10:05-10:07 UTC): every 3D picture shows the kitchen box from outside or below, the pointer never reached a panel (panel -1 while front had 5-34 draws), and grabs found nothing. 0.17.9 trusted the layout floor as the camera's world space without checking.",
-      "Now cam_k from the layout is used only if it is within 0.6 units of the camera's own height (memory 0x0038221c, or the scene floor). The rail from the layout is used only within 2.5 m and between 0.6 m below and 1.2 m above your head. Trash and oven spots only within 2.5 m and between 1.4 m below and 0.3 m above your head. Every decision is logged ('Height: kitchen ... says ... the camera says ...')."
-    ]
-  },
-  {
-    "version": "0.17.9",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Every kitchen is read from your own game files: its floor, counters, stations, trash can and oven.",
-      "Your height is measured against the kitchen. Your real floor is the kitchen's floor and the counters are at a real counter height.",
-      "Order tickets are separate cards hanging from the steel rail, tilted toward you and swaying a little. The blue strip behind them is gone.",
-      "The ticket rail hangs over the far side of the kitchen's stations. The trash and oven drop spots sit at the kitchen's own trash can and oven, and their flat signs are gone."
-    ],
-    "notes": [
-      "New OrderUpVR_interior.inl: at start-up every layout in Chef.wad is read on a background thread. Kitchens are the layouts with station nodes (cutting_area, grill_0x, fryer, griddle_0x), 11 of them. For each: station line ends, floor (*kitchen_floor* y) and counter-top height. pick() chooses the kitchen whose station line is nearest where the game camera (0x003821d8) looks.",
-      "place_screen: cam_u = camera world y minus the kitchen floor, when the kitchen is known. The counter-distance heuristic is skipped then; eyes go to the chef's eye height above the real floor.",
-      "layout_hud: hud_world[0] is the station line's middle, 0.7 units beyond, at counter top + 0.85. spot_world[1] and spot_world[2] come from the nearest trash/oven nodes and are mapped each frame. hud_panel.real hides their flat signs, but spot_cnt/spot_nx still register so drops still work.",
-      "Tickets: uitree elements carry their card (the direct child of their group). Each card hangs at its place along the rail, hinged at the top, tilt 0.22 rad ± sway. The reel's own band is not drawn.",
-      "The named UI tree is streamed ('UI tree:' log lines) whenever it changes, at most every 5 s."
-    ]
-  },
-  {
-    "version": "0.17.8",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Your height is detected automatically. The mod learns how tall you stand from your headset and places you again at your real height, with the kitchen counter at your counter height. No button needed."
-    ],
-    "notes": [
-      "Every session logged unit 1.103 (eyes 1.6 m). The scale was set once at the first placement, often before the headset's floor (stage space) was located, and stayed until a manual recentre. Now eye_est follows head height above the stage floor: it rises fast and sinks slowly. When it differs from the scale in use by more than 4 cm (floor located for 1.5 s, not walking or gripping, at most every 20 s), place_screen runs again and uses eye_est. Logs 'Height (auto)', including when the headset gives no floor."
-    ]
-  },
-  {
-    "version": "0.17.7",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "The EXIT button is a real push button now: a white base with a red cap. Push the cap down with your finger and it moves with you. All the way down closes the game at once, with no waiting and no light ring.",
-      "Your body is your profile's chef: a female profile gives you a female body as soon as the game shows your chef.",
-      "No black big screen between kitchens. While the game loads you stay in the last 3D view.",
-      "The wooden board and chains around the game's menus are gone."
-    ],
-    "notes": [
-      "Session 0053140007ea94a0: views 58-60, 82-84 and 116-120 were 'view screen'. The live3d test needed an eye image under 400 ms old, so every loading gap dropped you into the diner in front of the big screen, showing the game's black loading picture. Now live3d holds the last eye images for up to 30 s while flat pictures are black (mean below 24) or absent ('3D gap' log). eye_has is reset only after 20 s; eyes_apart handles the rest.",
-      "Exit button: cap depression from the fingertip and palm heights over the cap (radius 34 mm), 10 mm travel. At 95% it exits with a buzz. The 1 s touch-to-exit hold and the rim lights are removed.",
-      "chef_tick: want = g_detect.found ? g_detect.chosen : menu_female (it used to ignore detection). comfort.female follows want.",
-      "vrui::draw no longer calls draw_board."
-    ]
-  },
-  {
-    "version": "0.17.6",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "The dark square that hung in front of you in the kitchen is gone. It was the game's screen dimming behind a dialog. The dialog itself stays.",
-      "Settings are cleaner. Removed: 3D depth, order tickets distance, cutscenes, kitchen mode, look to change station, wide view and pointing. True VR sets these itself now.",
-      "Crashes and freezes now reach the developer automatically, with the emulator's last log lines, so you don't have to upload anything."
-    ],
-    "notes": [
-      "Session 0063640007cd75ea: the game picture froze at 07:54:28 (views 36 to 46 are identical) and the process ended at 07:54:51 without a report. Now: an emu_tap logs::listener keeps the last 300 warning/error lines and streams errors. report_fatal_error calls ouvr::live_fatal, which sends the pending logs and a 'crash' event with emulator_log_tail.txt synchronously. live::watch sends a 'freeze' event when shown_frame_id has not changed for 8 s.",
-      "Flat draws covering the whole screen (wn and hn > 1.9 ndc) alongside a 3D scene get a degenerate transform (n_dim). They were matched to the menu board and showed as a dark sheet with the dialog on it.",
-      "Launcher 1.23.0: VrOptions keeps turning, snap angle, turn speed, walking speed, vignette, play position, menu chef and lip sync. WriteVrFile writes stereo=on, huddist=1.5, cutscenes=screen, kitchen=room, lookswitch=off, wideview=on, pointing=hand."
-    ]
-  },
-  {
-    "version": "0.17.5",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Nothing moves with you anymore. The ticket rail, side panels, menu board and station spots stay where they are in the kitchen. Walk or turn with the stick to reach them.",
-      "No more different pictures in each eye. When one eye's picture stops (for example when a cutscene starts), both eyes show the same picture until the other eye catches up.",
-      "Live testing now also sends the right eye's picture and how old each eye's picture is."
-    ],
-    "notes": [
-      "The panels (hud_room) and stations (spot_room) were kept in room space and converted to the player frame each frame. Stick moves and snap turns change player_pos and player_yaw, so they rode along with the player through the game world. They are now stored in the player frame (hud_pf, spot_pf) when placed, and their room positions are derived from that. They are placed again on recentre or a new place, and the menu board each time a menu opens.",
-      "Eye sync: eye_at[] records when each eye's image arrived. If they are more than 120 ms apart and the view is not mono, both projection views use the newest eye. This is logged as 'Eyes: ...'.",
-      "Live: right-eye game image inset at the top right; ' | eyes L x R y ms old' added to every picture summary. The game eye picture is no longer cleared after each send, so a stale eye shows as stale instead of an empty void (views 22 and 35 of session 006d6c00)."
-    ]
-  },
-  {
-    "version": "0.17.4",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "The grey box and red cylinder by your hands are gone. They were stand-ins for the oven and food processor, and they hid the real kitchen and your hands.",
-      "While cooking, the wooden menu frame no longer hangs over the cutting board. It only appears when a menu with buttons is open.",
-      "Holding food near the oven, trash or food processor still lights them up with a glowing frame."
-    ],
-    "notes": [
-      "From live session 006d6c00 (73 pictures): the vrui station stand-ins (oven box 0.34 m, food processor, bin) showed in about 25 kitchen pictures. They were drawn without depth over the game's own appliances and covered the counter and the left hand. They are now a lit frame around the sign only. draw_board only runs when vr_btns is not empty: the front panel during cooking is the game's close-up, and the frame and chains cut through it."
-    ]
-  },
-  {
-    "version": "0.17.3",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Grabbing works at a distance: when the food is out of your reach, you grab what your hand points at, and it comes to your hand."
-    ],
-    "notes": [
-      "From the first live session (Sentry): nearly every grab logged 'nothing at your hand to hold' with the food 1.4-6 units from the hand. Now, when nothing is within 0.6 units of the hand, the draws nearest the game's pointer (within 0.15 ndc: what the game itself picks up) are held; they still go to the hand only once the game moves them."
-    ]
-  },
-  {
-    "version": "0.17.2",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Live testing sends a picture of your view every 2.5 seconds (was 5), plus one right after every press."
-    ],
-    "notes": [
-      "Live stream: timer frames every 2500 ms; press frames at most every 1.5 s; the 4/s track and every press event are unchanged."
-    ]
-  },
-  {
-    "version": "0.17.1",
-    "channel": "beta",
-    "date": "2026-11-23",
-    "simple": [
-      "Live testing: while you play Experimental, what you see and do goes straight to the developer (no more collecting and uploading logs). You can switch it off in Settings.",
-      "The menu board has a real key for every game button: point at it and the pointer snaps to the button, with a buzz when you hover and press.",
-      "The plate, trash bin, oven and food processor are objects at your counter height, and the tickets hang on a steel rail.",
-      "The game's counter is matched to your counter height, and you see from the game's real camera height."
-    ],
-    "notes": [
-      "Live stream (OrderUpVR_live.inl): to Sentry project orderupvr-live over WinHTTP. Every vr_log line and the 4/s track (EVENT lines included) as Sentry Logs batched each second; a 640 px JPEG of the left eye (env layer + the game's eye picture + body/hands, the flat game picture inset) every 5 s and after every press (at most every 1.5 s), as an event with attachment. Session id = trace id. Off with live=off in config/orderupvr_live.txt.",
-      "Launcher 1.22.0: Settings switch 'Experimental: share what I see and do live with the developer' (writes orderupvr_live.txt before each start).",
-      "Also released here (from the VR UI framework work after 0.17.0): real camera height from game memory, always your chosen chef, UI at Meta comfort distances, hand-ray for far panels, 100-150 ms haptics; menu board keys per game button, stations at counter height, steel ticket rail, game counter matched to your counter."
-    ]
-  },
-  {
-    "version": "0.17.0",
-    "channel": "beta",
-    "date": "2026-11-22",
-    "simple": [
-      "New VR UI framework: the mod now reads the game's own menus and HUD (every element, its name and where it is) and puts each one in its place in VR, instead of showing the game's screen pieces on flat panels.",
-      "Order tickets sit on the ticket rail at the counter; the plate, trash bin, oven and food processor are things in your kitchen you drop food on; the assistant chefs stand on your left, utensils, gestures and spices on your right; whole menus (pause, newspaper, map, front menu, profiles) appear on the menu board in front of you. Everything keeps its own shape, and buttons and cards stand out from their backgrounds.",
-      "Your body stays the chef you chose: the load menu shows the default male chef, which used to switch you to male.",
-      "You always see from the chef's eye height, also in places where the game's camera is very high (you were floating several metres up)."
-    ],
-    "notes": [
-      "UI tree reader (OrderUpVR_uitree.inl), 5 times a second: element classes 0x342c40/0x342e00/0x342fc0/0x343238/0x343748/0x343880/0x343af0; children only when +0x18c holds a list of elements (images keep their texture there, class 0x343880); hidden subtrees (+0x180 bit 2) skipped; absolute rectangle = sum of +0x50 position and +0xd0 offset up the tree, size +0x78/+0x7c (1280x720, matches the HUD draws on the 1280x736 surface). Categories from the element's or its group's name (trash, plate, oven, processor, order_reel/ticket, meter, assistant, gesture/utensil/spice, menus).",
-      "Renderer: each 2D HUD draw is matched to the visible element with the best rectangle overlap (IoU > 0.5) and drawn on its category's anchor (rail / left / right / menu board panels, or the four kitchen spots), mapping its group's rectangle onto the anchor at the group's own aspect and 6 mm per tree level towards you; unmatched draws and meters keep the old routing. Pointing and touch use the same group rectangle and shape.",
-      "Chef detection only while the game shows its 3D scene; each decision logged.",
-      "eye_drop 12 m: eyes always at the chef's eye height above the restaurant floor.",
-      "Audit: no open code-scanning or Dependabot alerts; history contains only our releases."
-    ]
-  },
-  {
-    "version": "0.16.0",
-    "channel": "beta",
-    "date": "2026-11-22",
-    "simple": [
-      "The kitchen's drop targets are real things in VR now: the plate lies on the counter in front of you, the trash bin stands by your right leg, the oven is on your left and the food processor on your right. Carry food over one and let go to drop it there (a small buzz tells you you're over it).",
-      "Grabbing picks up what is at your hand, not something across the room.",
-      "Menus and tickets have depth: each layer floats a little in front of the one behind, and you feel a small buzz when your fingertip presses a button."
-    ],
-    "notes": [
-      "The mod reads the game's live UI tree every second (menu system *(0x0036df0c)), finds the elements named plate / trash / oven / processor (names from the game's UI scripts, ~crc32) and the words of their texture objects; HUD draws whose first texture matches are drawn on their own spot (their own screen rectangle mapped onto the spot), and while you hold food within 20 cm of a spot the game's pointer is put on that picture, so releasing drops it there.",
-      "Spots are placed with the HUD when you are placed: plate on the counter 42 cm ahead, 55 cm below your eyes; bin 85 cm below; oven / food processor 48 cm to each side at waist height.",
-      "Grab: the held object is the 3D draw nearest your hand (within 0.6 units); before, the nearest to the pointer on screen.",
-      "HUD panels: each draw on a panel is offset 4 mm towards you per drawing step (up to 12); haptic tick on a fingertip press."
-    ]
-  },
-  {
-    "version": "0.15.4",
-    "channel": "beta",
-    "date": "2026-11-22",
-    "simple": [
-      "SteamVR: pause the game by holding the right stick in for half a second (the left MENU button stays SteamVR's). A quick click is still Select, and clicking both sticks still works.",
-      "Fixed: the game's menu layout log stayed empty."
-    ],
-    "notes": [
-      "SteamVR pause: right stick click held >= 500 ms = Start (logged 'SteamVR: pause (right stick held)'); on SteamVR, Select is a 120 ms pulse on a release under 450 ms; holding it 2 s shows the controls card. Help card: 'HOLD R-STICK - Pause the game'.",
-      "UI tree reader: the game's heap is above 0x30000000; the address check now allows up to 0xc0000000 (it rejected every UI object, so orderup_ui.log was empty)."
-    ]
-  },
-  {
-    "version": "0.15.3",
-    "channel": "beta",
-    "date": "2026-11-22",
-    "simple": [
-      "Collect logs now includes the game's own menu and HUD layout, recorded while you play, so the menus can be rebuilt as real VR objects."
-    ],
-    "notes": [
-      "Launcher 1.21.0: the log zip adds log/orderup_ui.log. The mod (Experimental) writes the game's live UI tree there every 3 s: every open menu and element with its name (from the game's own UI scripts), position, size, offset, hidden flag and, for images, the texture object.",
-      "Menu system, found in the game's code: menu system *(0x0036df0c), open menus at +0x2c, root element at menu+0x10; element +0x14c name hash (~crc32), +0x50 position, +0x78/+0x7c size, +0xd0 offset, +0x180 flags (bit 2 hidden), +0x18c children (containers) or texture (images, vtable 0x343748). Details in docs/VR_AUDIT.md."
-    ]
-  },
-  {
-    "version": "0.15.2",
-    "channel": "beta",
-    "date": "2026-11-22",
-    "simple": [
-      "Lobby: Gravy Chug is now its real dining room (checker floor, yellow tables, orange chairs) instead of just the kitchen.",
-      "Lobby: Kung Fusion is back in the rotation, complete with its floor, octopus, shark and totems.",
-      "Lobby: curtains, plants and table runners show their real colours; only lamp light pools and light shafts glow.",
-      "Kitchen: the edge darkening no longer stays on after you are placed, looking to change station is steadier, and the pointer dot sits exactly where the game picks."
-    ],
-    "notes": [
-      "Lobby blend: the material's own byte +0x60 == 2 means added light; flag 0x80 only marks thin two-sided cloth, leaves and webs (it made curtains, plants and runners glow). Other surfaces stay solid / cut-out / see-through from the picture's alpha.",
-      "Lobby vertices: the attribute block size is the u32 at +0x30 and its layout comes from the Edge stream description after it (colour and UV offsets per segment; strides 24, 36 and 48). Kung Fusion's stride-48 parts and two blocks over 64 KB were dropped before (0 parts dropped now in all restaurants).",
-      "Lobby materials: the scene's own material file wins over other models' files that define the same material (no dependence on hash order).",
-      "Lobby rotation: El Fuego, Chez Haute, Kung Fusion and Gravy Chug's dining room (package bdad35ad; cca045da is its kitchen only). Stuffolini and the burger joint stay out.",
-      "Scale follow-ups: the no-walls 1.5 m limit and the 1.3 m edge-darkening test are measured from where you were placed (your eyes stand up to 1.5 m ahead of the game camera, which kept the darkening on); the mod's ceiling stays at least 0.6 m above your eyes; station headings are measured from the game camera's spot (leaning no longer swings them); in hand mode the pointer dot is drawn at the spot the game picks (your eye's line through your hand to the food).",
-      "Found by an offline investigation with independent verification (renders and byte dumps of all six restaurants)."
-    ]
-  },
-  {
-    "version": "0.15.1",
-    "channel": "beta",
-    "date": "2026-11-22",
-    "simple": [
-      "Real grabbing: reach for food and squeeze GRIP. What you picked up now sits in your hand and moves with it until you let go, then the game puts it where you dropped it.",
-      "A short buzz in the controller when you pick something up and when you let go.",
-      "Either hand can grab: the hand you grip with becomes the one the game follows."
-    ],
-    "notes": [
-      "Renderer: when GRIP (the game's T button) starts inside the game, the 3D draws of the next frame are scored by how close their origin is to the pointer on the game's screen; the nearest (within 0.15 ndc) and the draws within 0.35 units of it are remembered by first texture and view-space origin. Each frame a draw with the same texture within 1.2 units of its last origin is the same part; once the game has moved it by more than 0.05 units (so it is really being carried, not a counter or plate), it is translated in the game camera's view space to your hand (X = X3 * P * T * P^-1). Hand: room -> player frame / unit -> levelled -> rigid_inv(Dpred).",
-      "Haptics: a vibration action on both hands (Touch and simple profiles), 40 ms at 0.55 on pick up, 25 ms at 0.3 on let go.",
-      "Log: 'Grab: picked up / let go', 'Grab: N parts in your hand' or 'nothing under the pointer to hold'."
-    ]
-  },
-  {
-    "version": "0.15.0",
-    "channel": "beta",
-    "date": "2026-11-22",
-    "simple": [
-      "One scale for everything: your chef body, the lobby and the game's restaurant now share the same size. Your eyes are the chef's eyes, so counters come to your waist in the lobby and in the kitchen alike.",
-      "In the kitchen you now stand on the restaurant's floor at the chef's height (seated: as if standing), close enough to reach the food. Before, the restaurant shrank to about 40% of real size.",
-      "Lobby textures fixed: floors no longer have holes or glow, lamp light pools look like light again, and see-through parts use the picture's own transparency.",
-      "Lobby looks like a well-kept restaurant: stains, splats, cobwebs, dirt, scratches and broken props are gone."
-    ],
-    "notes": [
-      "Scale: metres per game unit = your eye height / the chef's eye height (1.45 units); seated assumes 1.6 m eyes. Set when you are placed (place_screen), not per frame and no longer 1.62 / camera height (that also used the previous kitchen's scale on every recentre). Used by the chef body (in.scale), the fallback body, the lobby (k) and the game (xr.unit). An old hand-set 'worldscale' is ignored.",
-      "In-game eyes: at the chef's eye height above the game floor, at most 1.8 m below the game camera, stepped towards the camera's look target until it is within 0.55 m reach (at most 1.5 m). The hand pointer casts from your eye through your hand to the food plane (no parallax now that the eye is not at the game camera). Mod ceiling at 4 units. Counter-anchored tickets accepted up to 5 m.",
-      "Lobby pictures: solid / cut-out / see-through from each picture's alpha (97% opaque = solid; a clear on/off mask = cut-out; else see-through); material flag 0x80 = additive glow. Before, every DXT5 picture was cut-out and see-through came from a material byte, which punched holes in floors and made solid surfaces glow.",
-      "Lobby skip list: stain, splat, cobweb, web_, dirt, rust, scratch, filthy, destroyed, broken, mop, fallen, open cans, dirty plates, wet-floor sign and AO overlays (the game shows those only in a run-down restaurant).",
-      "Groundwork from another session kept: each hand's ray is recorded and handed to the game side, and grip start/end is logged (for real grabbing, not used yet)."
-    ]
-  },
-  {
-    "version": "0.14.6",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "Fixed: after touching a panel in the kitchen, the game could see the select button held down for good once the view switched to the big screen.",
-      "Fixed: after loading a savestate, the tickets and side panels did not anchor to the restaurant."
-    ],
-    "notes": [
-      "touch_press is consumed where it becomes the Move button (it was only cleared inside the true-VR pointer branch).",
-      "ouvr::note_game(hash) runs on every boot (also from a savestate), so the game camera read is enabled; before, only apply_code_patches set it and it is skipped for savestates.",
-      "Checked: SteamVR menu binding (last entry, left out on SteamVR), EXIT touch and forced close, lobby rotation, chef detection, both channels' manifests and launcher checksums."
-    ]
-  },
-  {
-    "version": "0.14.5",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "Collect logs now also includes everything about the launcher: its settings and preferences, your mods switches, VR comfort settings, both Stable and Experimental installs, which VR apps are installed and running, and your graphics card."
-    ],
-    "notes": [
-      "Launcher 1.20.0: the log zip adds launcher.txt (launcher version and program, uptime, window, what it shows now, game/update/busy state, channels and both install folders, your RPCS3 and game folders and whether they are found, all preferences and mods, VR comfort, default and installed OpenXR runtimes, VR processes running, Windows, CPU count, graphics drivers, Visual C++ runtime), launcher_settings.json, orderupvr_mods.txt and the other channel's last mod log."
-    ]
-  },
-  {
-    "version": "0.14.4",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "Order tickets and the side panels now sit on the restaurant itself: over the counter where the game shows them, at the food. They stay on the counter when the game changes station or cuts the camera.",
-      "They stay small, face you, and you still use them by touching them."
-    ],
-    "notes": [
-      "Game camera hook: the view matrix the game keeps at 0x003821d8 (3x4 rows right/up/back with translation; camera position mirrored at 0x00382218), read each frame from guest memory, only for BLES01470 (exe hash checked).",
-      "Anchors: when you are placed in a kitchen, the centres of the ticket strip (ndc 0, 0.775) and the side strips (ndc -/+0.7, -0.225) at the food distance (natural lens) are turned into game-world points; each frame: world -> current game view (memory) -> room anchor (camera solve D) -> levelled -> metres, facing your head. More than 3 m away (another part of the restaurant): the room spot from 0.14.3 is used.",
-      "Log line 'HUD: tickets and side panels anchored in the restaurant' shows the anchor points."
-    ]
-  },
-  {
-    "version": "0.14.3",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "The floating wooden board, easel and ticket-rail add-ons are gone.",
-      "Order tickets and the side panels now stay put in the kitchen where you were placed, small and within reach. They no longer follow you around.",
-      "Touch them with your fingertip to use them: hover to point, push in to press. No more aiming through a board.",
-      "Menus and cards appear in front of you at arm's length each time one opens, and you touch them too.",
-      "EXIT button: grab it from your left shoulder as before, then simply touch the red button with your right hand for 1 second.",
-      "SteamVR: the left MENU button belongs to SteamVR again (its menu opens, not the game's). Pause the game by clicking both sticks."
-    ],
-    "notes": [
-      "HUD panels are fixed in room space: tickets 55 cm ahead and 12 cm above your eyes (60 cm wide), side panels 45 cm ahead, 42 cm to each side and 25 cm below your eyes (22 cm wide), all placed when the screen/kitchen is placed; the front panel (whole screen, 60 cm wide) is placed 50 cm ahead each time a card or menu opens. Proportions follow the game's HUD regions.",
-      "Hands mode: the index fingertip within 6 cm in front of a panel points at it; within 1.2 cm (or through) presses the select button. Laser mode keeps ray pointing. The old head-through-hand ray to the panels is removed.",
-      "EXIT: any right fingertip or the palm within 7 cm of the dome for 1 s (from 0.4 s after it appears). After Emu.Quit, the process ends after 4 s if it is still running.",
-      "SteamVR: the left menu/click binding is not suggested, so SteamVR keeps the button for its dashboard; pause is both stick clicks.",
-      "Research: the game's current view matrix is at 0x003821d8 (3x4 rows: right, up, back, each with translation) and the camera position at 0x00382218 in EBOOT data, for anchoring things to the restaurant itself next."
-    ]
-  },
-  {
-    "version": "0.14.2",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "Your body now follows the profile you load: load a profile and within a couple of seconds you become that profile's chef (it never switched before).",
-      "Lobby: stoves, sinks and furniture are back where the game puts them, and broken pieces are gone.",
-      "Lobby: seated, you see the restaurant as if standing, so it no longer towers over you; it is also a little smaller.",
-      "Lobby: for now only the restaurants that look right are used (Gravy Chug, El Fuego, Chez Haute); the others come back once fixed."
-    ],
-    "notes": [
-      "Chef detection: the texture pieces had to have 20 distinct byte values in 48 bytes; the chef textures reach at most 17, so no piece was ever chosen ('0 male and 0 female pieces' in every log). Now the 6 most detailed 64-byte pieces per chef that the other chef's texture lacks; one pass over RSX local memory every 2 s with an 8-byte lookup per aligned block; a chef wins with 2+ pieces and 2 more than the other.",
-      "Lobby parts: a mesh part is its block (material id 0x198 before its first segment) plus every drawn segment (attribute block size > 0) up to the next block; shadow copies are skipped. Before, two segments per part were assumed, so in Stuffolini, Chez Haute and the burger joint every object after the first big part took another object's place and material.",
-      "Lobby: segments with non-finite or out-of-range positions are dropped; overlay/decal/shadow names skipped; standing spot near the median of the dining tables when the layout names them, floor height taken near them.",
-      "Lobby scale 0.9; seated (or floor unknown): restaurant floor 1.6 m below the eyes at board placement."
-    ]
-  },
-  {
-    "version": "0.14.1",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "Inside the game, the order tickets hang from a steel ticket rail.",
-      "The small side panels stand on poles, and cards and menus sit in a wooden menu board on an easel."
-    ],
-    "notes": [
-      "HUD props (body layer, true VR only, around each panel and never over it): rail bar, shelf and ceiling rods for the tickets panel; dark frames on a pole and foot for the side panels; a wooden frame, chalk tray and easel legs for the front panel, shown while that panel has content.",
-      "docs/VR_AUDIT.md: restaurant file format and the plan for rebuilding the menus from the game's UI scripts."
-    ]
-  },
-  {
-    "version": "0.14.0",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "New VR lobby: around the menus you now stand inside one of the game's own restaurants, a different one each time you start (Gravy Chug, El Fuego, Stuffolini, Chez Haute, Kung Fusion or the burger joint).",
-      "The restaurant is rebuilt from your own copy of the game, with its real models and pictures. Nothing from the game is shipped with the mod.",
-      "Until it has loaded (well under a second), you see the old diner."
-    ],
-    "notes": [
-      "Lobby (OrderUpVR_lobby.inl): reads the restaurant package in Chef.wad: the scene model (material records found by their ffffcd/0xfc signature, node table by its count + 12 x 0xbe + 0xab filler, Edge segments decoded with the game's SPU decoder; vertex stream 24 or 36 bytes per vertex as the segment header gives), the layout file (name, position, quaternion, scale per node; node hash = ~crc32(lowercase name)), the material files (picture size, DXT1/DXT5, image id) and the picture package that holds most of the images.",
-      "Skipped: sky, exterior, street, buildings and the decal overlays (AOFakery, Downgrade stains). Opaque, cut-out (DXT5), see-through and glow (flag 0x80) batches; RGBA textures with mipmaps; anisotropic wrap sampling; vertex colours as baked light.",
-      "Where you stand: a 20 cm floor grid (floor below, ceiling above, nothing from 12 cm to 1.9 m), within 10 m of the restaurant's median, among roomy spots the one with the longest free view; the menu board hangs in that view.",
-      "Dev tools: --ouvr-lobby-test <usrdir> <out> (rebuilds all six and dumps them), --ouvr-edge-dump <usrdir> <model> <out>."
-    ]
-  },
-  {
-    "version": "0.13.6",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "The restaurant no longer disappears after the waiter's cutscene (the view is back to 80 degrees tall).",
-      "Seated: you sit closer to your own height in the kitchen.",
-      "Female chef: her lips now move with the male mouth shapes and close back to her own lips, no stretching.",
-      "New EXIT button: reach over your left shoulder and squeeze GRIP. A big red button pops into your left hand. GRIP again puts it away. Squeeze it with your right hand for 3 seconds to close the game.",
-      "SteamVR: the left MENU button opens Steam, so pause is now both sticks clicked together.",
-      "Launcher: if your VR app is running but is not the default, one button makes it the default."
-    ],
-    "notes": [
-      "Wide view capped at 2.4x tan / 80 degrees: at 3.4x / 110 degrees the game culled almost everything (draws fell from ~275 to 27 in the 0.13.5 log).",
-      "Seated recenter: camera at eye_h + 0.25 * (camera height - eye_h).",
-      "Female mouth frames: cdced3b7 (her closed lips) then the male talking frames 8873fb45, b3bc8a6a, f4f6cdca (searched in the male WAD too); the stretch of a single frame is off.",
-      "Exit button replaces the floating EXIT card: left GRIP within 26 cm of the left shoulder takes it out, GRIP again puts it away (synthesized pop, cloud puff); right-hand grip within 10 cm for 3 s quits RPCS3; 16 rim lights show the progress. The hand holding or squeezing it sends no grab to the game.",
-      "SteamVR (runtime name): Start = both stick clicks; recentre and Select are held back while both sticks are pressed; help card says so.",
-      "Launcher 1.19.0: detects SteamVR (vrserver), Virtual Desktop and Meta (OVRServer_x64) running; if that runtime is not ActiveRuntime, the VR app tile shows 'Make it the default' (reg add HKLM ActiveRuntime, elevated)."
-    ]
-  },
-  {
-    "version": "0.13.5",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "Menus and cards stay together on one upright panel in front of you, so Quit and the other buttons are where you see them.",
-      "Doneness meters and flip icons are small again and sit over the food.",
-      "Seated: your height in the kitchen is between the game camera's height and your own, and recentring no longer jumps around during camera cuts.",
-      "The game draws more above you (ceilings and roofs).",
-      "An EXIT sign in the diner: hold the TRIGGER on it to close the game.",
-      "The launcher says what the game is really doing, and 'closing' while it closes, instead of counting seconds.",
-      "Logs: only in Experimental, and much more detailed (what you did, four times a second, and what you pointed at on every press)."
-    ],
-    "notes": [
-      "HUD: when a card or menu was on screen last frame, every HUD draw goes to the front panel (whole screen mapping), so menus are no longer split across panels; small centre pieces are placed over the food at the scene depth and shrunk by the natural/widened lens ratio around their own centre.",
-      "Wide view up to 110 degrees tall.",
-      "Recenter: seated places the camera halfway between the game camera height and your seated eye height above your floor; auto recentre only after the camera is still (20 frames), not in a cutscene, at most every 4 s.",
-      "Exit: the diner's EXIT card (hold TRIGGER 1.2 s) quits RPCS3.",
-      "Status file written every frame loop (also with the headset off); 'paused' replaced by 'a menu is open'.",
-      "Experimental logs: log/orderup_track.log (4 per second: view, head, both hands, grip/trigger, pointer, which HUD panel, HUD regions seen, scale, depths) with EVENT lines for every grip/trigger press; draw tables every 5 s. Collect logs only on Experimental."
-    ]
-  },
-  {
-    "version": "0.13.4",
-    "channel": "beta",
-    "date": "2026-11-19",
-    "simple": [
-      "Switching between Stable and Experimental no longer downloads again: each keeps its own copy.",
-      "The launcher window can be resized.",
-      "Collect logs only shows a message (no folder window).",
-      "New Mods switch on the home screen (Experimental): Unlock all restaurants opens every restaurant in Quick Play and on the map, without changing your save.",
-      "Choose your menu chef (male or female) in Settings; a career still uses its own chef.",
-      "The game's HUD now really goes to its VR places: the tickets rail above the counter, side panels, cards and menus upright in front of you, meters at the food (the one big tilted screen is gone).",
-      "The right stick no longer moves you up and down; left stick click recenters you at the right height.",
-      "Calmer walking: a smaller step, the knee bends and the foot no longer kicks up.",
-      "A warm wooden floor in the diner."
-    ],
-    "notes": [
-      "Launcher 1.17.0: side-by-side installs (emu for Stable, emu-experimental for Experimental; an existing Experimental install moves over), resizable window (min 960x640), Mods panel with switches (orderupvr_mods.txt), menu chef setting, logs without Explorer.",
-      "Unlock all restaurants: the game's 'is this restaurant locked?' check (0x000c00a4, 13 callers incl. the IsRestaurantLocked script binding) is patched to answer 'no' when the program loads (only for the EU executable hash); the save data is untouched.",
-      "HUD layout: the logs showed the game's HUD uses 1280x736 pixels with y down and many quads reach past the edges; positions are now taken from the part on screen, so the routing works. Large pieces (cards, menus, pause) go to an upright front panel at eye level; the left-hand clipboard is gone.",
-      "Controls (true VR): the right stick only turns; the old height offset is reset.",
-      "Menu chef from the settings until the game shows a career's chef."
-    ]
-  },
-  {
-    "version": "0.13.3",
-    "channel": "beta",
-    "date": "2026-11-18",
-    "simple": [
-      "The game's HUD is rebuilt for VR: order tickets hang on a rail above the counter, the order card (recipe steps) is a clipboard in your left hand, stations and assistants are on a panel to your right, doneness meters and Perfect/Done pop-ups sit on the food, dialogs and the pause menu float in front of you. Point or touch them to use them.",
-      "Left stick click recenters you in the kitchen at the right height (standing: as tall as the game's camera; seated: at your eyes). Every new kitchen seats you automatically.",
-      "The pointer no longer jumps between the HUD and the kitchen.",
-      "The roof is gone.",
-      "The start-up cards are at eye level.",
-      "Walking has knees: the foot lifts as the leg swings.",
-      "Your chef's mouth is a closed line until you talk.",
-      "The launcher keeps knowing the game is running even with the headset off."
-    ],
-    "notes": [
-      "VR HUD layout: flat HUD draws are placed by where their vertices are on the game's screen (the renderer reads each flat draw's first vertices): the top strip goes to a rail panel 1 m ahead above eye level, the left side to a clipboard above the left controller, the right side to a panel on the right, small elements in the middle to the food's depth (so meters sit on the food), large ones (dialogs, pause menu) to the front panel. Pointing maps back through each panel. The draw summary log records each flat draw's position for checking.",
-      "Recenter: the game camera is placed at its height above the floor in this kitchen (from the scene) when standing, at your eyes when seated; done automatically once per new kitchen.",
-      "The 'paused' guess (15+ HUD draws) that made the pointer flip is gone; dialogs are recognised by their size.",
-      "Male chef's closed mouth is the line picture (01549426).",
-      "Status file is written while the headset is off too; the launcher also recognises the game window by its title."
-    ]
-  },
-  {
-    "version": "0.13.2",
-    "channel": "beta",
-    "date": "2026-11-18",
-    "simple": [
-      "The launcher now knows what the game is doing (loading, choosing, menus, inside the kitchen, cutscene, paused) instead of counting seconds.",
-      "Your chef's mouth stays closed and moves when you talk into your microphone (Settings > Lip sync).",
-      "The ball in front of your mouth is gone: the chin and the whole face follow your head, and in first person your own head is simply not drawn.",
-      "Your hands no longer vanish near your face; they only fade when they touch the headset.",
-      "\"Press X\" is now a picture (square, arrow, X) right in front of you for a few seconds when the game asks.",
-      "Hands mode always uses your hands for pointing and grabbing (it used to switch to the laser in big restaurants).",
-      "Better logs: the last three sessions, what the game was doing every second, and how every kind of picture was placed.",
-      "Restaurants built without a roof get one (Burger Face)."
-    ],
-    "notes": [
-      "Launcher 1.15.0: reads log/orderup_status.txt (written by the mod once a second) for the game status; keeps the previous two sessions' logs; Collect logs adds orderup_draws.log, the status file, the comfort and channel files, the channel and VR settings.",
-      "Mod logs: a draw summary every 30 s inside the game (kind, lens, target, first texture), and a richer status line (grip/trigger of both hands, view, mode, pointing, scale, mouth).",
-      "Chef: face parts (and the chin) are bound to the head; head triangles get their own range and are not drawn in first person; the first-person cut is a 7 cm sphere at the headset; mouth pictures: male closed/small/half/open frames, female lips stretched; lip sync from the default microphone (waveIn, loudness only).",
-      "Inside the game: a ceiling 3 m above the floor over restaurants built without one (drawn behind the game's picture, only visible where the game draws nothing).",
-      "Pointing with hands no longer falls back to the laser when the scene's typical depth is over 2.2 m."
-    ]
-  },
-  {
-    "version": "0.12.3",
-    "channel": "stable",
-    "date": "2026-11-18",
-    "simple": [
-      "The launcher now knows what the game is doing (loading, choosing, menus, inside the kitchen, cutscene, paused) instead of counting seconds.",
-      "Your chef's mouth stays closed and moves when you talk into your microphone (Settings > Lip sync).",
-      "The ball in front of your mouth is gone: the chin and the whole face follow your head, and in first person your own head is simply not drawn.",
-      "Your hands no longer vanish near your face; they only fade when they touch the headset.",
-      "\"Press X\" is now a picture (square, arrow, X) right in front of you for a few seconds when the game asks.",
-      "Hands mode always uses your hands for pointing and grabbing (it used to switch to the laser in big restaurants).",
-      "Better logs: the last three sessions, what the game was doing every second, and how every kind of picture was placed."
-    ],
-    "notes": [
-      "Launcher 1.15.0: reads log/orderup_status.txt (written by the mod once a second) for the game status; keeps the previous two sessions' logs; Collect logs adds orderup_draws.log, the status file, the comfort and channel files, the channel and VR settings.",
-      "Mod logs: a draw summary every 30 s inside the game (kind, lens, target, first texture), and a richer status line (grip/trigger of both hands, view, mode, pointing, scale, mouth).",
-      "Chef: face parts (and the chin) are bound to the head; head triangles get their own range and are not drawn in first person; the first-person cut is a 7 cm sphere at the headset; mouth pictures: male closed/small/half/open frames, female lips stretched; lip sync from the default microphone (waveIn, loudness only).",
-      "Inside the game: a ceiling 3 m above the floor over restaurants built without one (drawn behind the game's picture, only visible where the game draws nothing).",
-      "Pointing with hands no longer falls back to the laser when the scene's typical depth is over 2.2 m."
-    ]
-  },
-  {
-    "version": "0.13.1",
-    "channel": "beta",
-    "date": "2026-11-18",
-    "simple": [
-      "Pick Stable or Experimental right on the launcher's home screen, above PLAY.",
-      "Fixed: your VR settings from the launcher now really reach the game (they were saved where the game didn't look).",
-      "Your chef has a face again: eyes that blink, eyebrows, nose and mouth, for the male and the female chef.",
-      "Your chef's feet step when you walk.",
-      "The doneness meters over the food stay in the kitchen instead of following your head."
-    ],
-    "notes": [
-      "Launcher 1.14.0: Stable/Experimental switch on the home card (and in Settings), Experimental warning; the launcher writes the installed channel before each start.",
-      "Fix: RPCS3's config folder on Windows is the emulator folder itself, so the mod never read orderupvr_comfort.txt or orderupvr_channel.txt from emu/config; it now reads emu/config first. A missing channel file now means Stable.",
-      "Chef face: the small face parts (eyes, mouth, brows/hair, nose) are decoded and drawn with their own DXT5 pictures from Chef.wad's material list, with alpha cut-out and blinking.",
-      "Walking: the chef's legs swing about the hips with the walking speed (stick or real steps, inside the game and in the diner).",
-      "3D draws with their own lens (the doneness meters) are now placed: the same lens as the scene camera in 3D with their own depth range, otherwise on the HUD panel."
-    ]
-  },
-  {
-    "version": "0.12.2",
-    "channel": "stable",
-    "date": "2026-11-18",
-    "simple": [
-      "Pick Stable or Experimental right on the launcher's home screen, above PLAY.",
-      "Fixed: your VR settings from the launcher now really reach the game (they were saved where the game didn't look).",
-      "Your chef has a face again: eyes that blink, eyebrows, nose and mouth, for the male and the female chef.",
-      "Your chef's feet step when you walk.",
-      "True VR is locked in Stable as intended (shown as coming soon); pick Experimental to try it."
-    ],
-    "notes": [
-      "Launcher 1.14.0: Stable/Experimental switch on the home card (and in Settings), Experimental warning; the launcher writes the installed channel before each start.",
-      "Fix: RPCS3's config folder on Windows is the emulator folder itself, so the mod never read orderupvr_comfort.txt or orderupvr_channel.txt from emu/config; it now reads emu/config first. A missing channel file now means Stable.",
-      "Chef face: the small face parts (eyes, mouth, brows/hair, nose) are decoded and drawn with their own DXT5 pictures from Chef.wad's material list, with alpha cut-out and blinking.",
-      "Walking: the chef's legs swing about the hips with the walking speed (stick or real steps, inside the game and in the diner).",
-      "3D draws with their own lens (the doneness meters) are now placed: the same lens as the scene camera in 3D with their own depth range, otherwise on the HUD panel."
-    ]
-  },
-  {
-    "version": "0.13.0",
-    "channel": "beta",
-    "date": "2026-11-18",
-    "simple": [
-      "Two versions to choose from in Settings: Stable (dependable) and Beta (newest, updated often). You're on Beta.",
-      "After PLAY, the headset asks how you want to play: Flat screen or True VR.",
-      "Holding the left stick no longer switches modes; clicking it still brings everything back in front of you."
-    ],
-    "notes": [
-      "Release channels: the stable manifest is the latest full release; beta builds are prereleases (v<version>-beta) and the rolling release tagged beta holds the beta manifest. The launcher (1.13.0) has a Stable/Beta switch in Settings with a warning on Beta, shows a BETA chip, and switching installs the other channel's build.",
-      "Start-up choice card in the headset (Flat screen / True VR), picked with the laser and the TRIGGER; the game input is held back while it shows. The mod reads config/orderupvr_channel.txt (channel, truevr) from the package.",
-      "The left stick hold-to-switch is gone."
-    ]
-  },
-  {
-    "version": "0.12.1",
-    "channel": "stable",
-    "date": "2026-11-18",
-    "simple": [
-      "The first Stable version: Order Up!! on a big screen in a VR diner, played with your VR controllers as the PlayStation Move.",
-      "After PLAY you choose how to play. True VR is coming soon to Stable; it's being built in the Beta.",
-      "Want the newest features early? Switch to Beta in Settings (it changes often)."
-    ],
-    "notes": [
-      "Stable channel: flat screen mode (big screen in the diner, controllers as the Move with pointer and laser, motion). The start-up card shows True VR as Coming soon.",
-      "Launcher 1.13.0 with the Stable/Beta switch in Settings."
-    ]
-  },
-  {
-    "version": "0.12.0",
-    "date": "2026-11-18",
-    "simple": [
-      "New look in the headset: loading, controls and hints are frosted-glass cards, and the diner has a neon sign.",
-      "The mirror is full length, from your shoes to over your head, with the counter moved out of the way.",
-      "Wide view: the game now draws the restaurant around you, not just what its camera faces. Customers and the street outside stay when you look around.",
-      "The order tickets no longer follow your head. They hang in the kitchen at a comfortable distance.",
-      "The blue strip at the top of your view is gone (it was the ticket rail's background stuck to your head).",
-      "The pause menu (Resume, Options, Quit) floats in front of you and you can point at it.",
-      "You can walk further in the kitchen.",
-      "New setting: Wide view (on by default)."
-    ],
-    "notes": [
-      "Headset cards are drawn with Direct2D: frosted glass, warm glows, the VR badge, a gradient progress bar, key chips; the diner sign is neon. rpcs3.exe --ouvr-cards <folder> renders them all to PNG.",
-      "HUD: the game draws its HUD with a blurred scene copy still bound in texture slot 1; the mod only checks the first texture now, so the HUD is placed in the room. The HUD plane is at the HUD distance (1.5 m by default) at its natural size, a little enlarged.",
-      "Wide view: the camera field-of-view property records (type 0x00344d60, value at +0x0c, camera object at +0x04 with the same value at +0x64) are found in the heap and widened up to 80 degrees tall while you are inside the game; restored for cutscenes, menus and when switched off. The HUD and the pointer keep the natural size.",
-      "The scene's target is the one most 3D draws go to (Burger Face draws a small shadow mask first). The shadow map (no colour target) is no longer bent as HUD.",
-      "Pointing at the HUD: the hand or laser meets the HUD plane first along the ticket rail, or anywhere while the pause menu is open.",
-      "Walls: 1st to 99th percentile of where the restaurant's things are, at least 2 m each way.",
-      "Developer: headset simulator (ORDERUP_VR_SIM, tools/Sim.ps1) that renders the game for a virtual head and saves each eye's picture, draw logs and memory peek/find/poke. See docs/VR_AUDIT.md for what is still flat and the plan."
-    ]
-  },
-  {
-    "version": "0.11.0",
-    "date": "2026-11-18",
-    "simple": [
-      "A cleaner launcher: a big game card, small status tiles, and What's new behind one button.",
-      "New Game art button: shows the game's own artwork, read from your copy of the game.",
-      "How to play is now a short set of cards with pictures and a controller diagram.",
-      "Settings are grouped and every choice is visible at a glance.",
-      "Your chef is picked by the game: male in the menus, then the chef of the career you load.",
-      "Hands fit your controllers: the handle sits in your palm and the hands are a real size.",
-      "TRIGGER curls the fingers, GRIP folds the thumb, both together make a fist.",
-      "The lobby mirror now shows your reflection, and the diner is shorter.",
-      "Cutscenes and camera fly-throughs play on the diner's big screen, so you are no longer thrown around.",
-      "The order tickets stay put instead of wobbling, close to the counter in front of you.",
-      "You can walk around the whole restaurant, not just one metre.",
-      "The world's size is measured from each restaurant, so things should no longer look too big.",
-      "The launcher now only updates itself when the launcher itself changes."
-    ],
-    "notes": [
-      "Launcher 1.11.0: new home page (hero card with the game's PIC1 artwork on request, status tiles, What's new dialog in plain words), How to play as 7 cards with a controller pointer diagram, grouped segmented settings, the chef choice removed, launcher version shown under Settings > About. The launcher has its own version now (launcher/VERSION) and only updates when its code changes.",
-      "Chef: the mod looks for each chef's body texture in the game's video memory every few seconds and uses the one the game loaded (male until a career's chef shows up).",
-      "Hands: the hand frame follows the OpenXR grip pose properly (the wrist-to-knuckles direction crosses the handle at about 60 degrees), the palm sits beside the handle, and the cartoon hands are scaled to about 24 cm. New thumb bones (both chefs have a two-bone thumb and two two-bone fingers): TRIGGER curls the fingers, GRIP folds the thumb.",
-      "Mirror: the wall behind the glass was reflected in front of it and covered the reflection; it is now left out of the reflection. Diner depth 9 m to 6 m.",
-      "Cutscenes: a camera cut or a camera move over 1.5 m or 45 degrees that you did not start (no button pressed in the last 3 s) switches to the big screen; after the camera has been still for about 2.5 s you are back inside the game with the kitchen anchored fresh. Settings > Cutscenes > Inside the game keeps the old behaviour.",
-      "HUD: its distance comes from the nearest things in the middle of the view (20th percentile, kept while at a station) instead of the median scene depth every frame, so it no longer breathes or wobbles.",
-      "Walls: the restaurant's extent is measured from where its objects are (4th to 96th percentile around you); the stick keeps you 35 cm inside it. Until measured, 1.5 m.",
-      "World scale: the camera's height above the floor (lowest objects) sets metres per game unit so the camera sits at 1.62 m (clamped 0.17 to 0.42 m per unit). A worldscale set by hand still wins. The log reports the measured value."
-    ]
-  },
-  {
-    "version": "0.10.1",
-    "date": "2026-11-18",
-    "simple": [
-      "Fixed a crash when entering the second restaurant.",
-      "The fast food restaurant is in 3D around you again, instead of a small square far away.",
-      "Pressing grip now closes your chef's fingers properly (no more twisting wrist).",
-      "Looking down, you see your chef's jacket instead of a ring around your waist.",
-      "You can walk and turn around the lobby with the sticks.",
-      "The mirror now hangs on the diner wall above the counter, a little farther away.",
-      "The launcher asks before updating, and shows what's new in plain words."
-    ],
-    "notes": [
-      "Crash fix: the camera research (which briefly changes game memory to find the camera) was the likely cause of the crash in the second restaurant's opening scene. Its job is done, so it no longer runs during play.",
-      "Fast food restaurant: the game draws the 3D scene there twice (first depth only, then in colour). The mod took the depth-only pass as the scene, so the scene's picture was shrunk onto a far panel with the blue void inside. The scene is now only taken from draws with a colour target, which also lets the empty background turn into the calm dark room.",
-      "Grip: the male chef's hands are bigger than the female chef's, and his palm was treated as fingers, so the whole hand bent at the wrist. Fingers are now found from each chef's own fingertip reach; grip curls only the fingers.",
-      "First person: your eyes now sit just in front of the chef's belly and only the head and hat above the shoulders are cut away, so looking down shows the jacket, arms and legs.",
-      "Lobby: left stick walks, right stick turns (snap or smooth, as set), the diner's walls and counters keep you inside. To move or resize the menu board, hold both GRIPs and use the sticks.",
-      "Mirror: a chrome-framed diner mirror on the left wall above the counter; the diner is narrower so it is about 3 m away.",
-      "Launcher: updates are no longer installed automatically. When one is ready, the launcher shows its version with Update now and Later, and What's new opens a plain-language list of the changes."
-    ]
-  },
-  {
-    "version": "0.10.0",
-    "date": "2026-11-18",
-    "notes": [
-      "Your body is now the game's own chef: the real male or female chef from Order Up!!, with the game's textures, rebuilt at start-up from your own copy of the game (nothing of the game is shipped with the mod). Choose in Settings > VR comfort and body > Your chef; Quick Play uses the male chef by default.",
-      "The chef's arms reach for your controllers, the chef's hands are your hands and close their fingers when you press GRIP, and the head turns with yours. Your own face is cut away so it never blocks your view. The button shapes on the hands are gone.",
-      "A standing mirror in the diner lobby, to your front left: look at yourself as the chef, wave, and move around.",
-      "How it works: the game stores its characters for the PS3's SPU processors (Sony Edge compressed geometry). The mod runs the game's own SPU decoder in a small interpreter to rebuild the model, so it matches the game exactly."
-    ]
-  },
-  {
-    "version": "0.9.1",
-    "date": "2026-11-17",
-    "notes": [
-      "Fixed the black right eye in cutscenes (the waiter taking orders): there the game shows each picture twice, and both copies went to the left eye. Eyes now take turns on every new picture.",
-      "The placeholder body and the button shapes on your hands are gone: you see your hands only, until the game's own male and female chef models are in (being worked on).",
-      "Menus: the sticks no longer move or resize the menu board. To adjust it, hold both GRIPs and use the sticks.",
-      "The kitchen has walls: the stick cannot take you more than 1 m from your spot, and walking further for real darkens the edges of your view.",
-      "The order tickets and the rest of the HUD are never nearer than the kitchen itself, so they no longer end up in your way when you lean or walk in.",
-      "In the restaurant (things far away), you point with a ray from your hand instead of having to cover things with it.",
-      "The launcher no longer opens the long guide after an update; it just says it updated. The guide is still under Help."
-    ]
-  },
-  {
-    "version": "0.9.0",
-    "date": "2026-11-17",
-    "notes": [
-      "The kitchen is now a real place around you. When the game moves its camera to another station, the kitchen no longer slides with it: it stays still in your room, and the new station appears where it really is. The mod measures the camera's motion from the kitchen itself every frame (Settings > VR comfort and body > Kitchen world; 'Follows the game camera' is the old behaviour).",
-      "Turn to change station: press A or B once in the kitchen so the mod learns which way they go, then just turn your head toward the next station and the game moves there (Look to change station, on by default). A and B keep working as before.",
-      "Reaching for things follows the room too, so your hand still lands on the burger after a station change.",
-      "Menus are now a menu board in a diner: checkered floor, tiled walls, counters with a grill and a fryer, and warm lamps around you, with a sign that welcomes first-time chefs. Point with your hand and pull the trigger to choose.",
-      "Still includes the camera research from 0.8.1. After a session, press Collect logs and attach the zip to the LogsRecordDump issue: the new room log lines show how well the kitchen stays still."
-    ]
-  },
-  {
-    "version": "0.8.1",
-    "date": "2026-11-17",
-    "notes": [
-      "Everything from 0.8.0, plus the first step to steering the game's own camera: while you play in the kitchen or the restaurant, the mod finds where the game keeps its camera (its direction and its field of view) in the PS3's memory.",
-      "It searches for the camera in every common form: rotation matrices, direction vectors, quaternions, yaw and pitch angles in radians or degrees, and ten forms of the field of view. It keeps only the places that follow the camera when it moves between stations.",
-      "It confirms each one by changing it for a split second while the view is still and watching whether the picture reacts; field-of-view values are tested in groups and narrowed down by halves. You may notice a tiny twitch now and then; the value is put back at once.",
-      "It also saves a compact copy of the game memory that changed when the camera moved, so if the camera is stored in a form nobody predicted, it can still be found from that copy without another play session.",
-      "After a session of a few minutes in the kitchen (let the camera move between stations at least once), press Collect logs and attach the zip to the LogsRecordDump issue as before."
-    ]
-  },
-  {
-    "version": "0.8.0",
-    "date": "2026-11-17",
-    "notes": [
-      "Fixed the small square: the 3D view now fills the restaurant and kitchen again. 0.7.0 read the wrong drawing slot for where the game draws its 3D scene, so the picture the game copies onto the screen (with its blue sky) was mistaken for the HUD and shrunk onto a panel 4 metres away.",
-      "Scenery pictures the game draws behind the 3D world (like the sky) now sit far away behind everything, and the HUD, order tickets and menus float at a comfortable reading distance (1.5 m, adjustable).",
-      "New VR comfort and body settings in the launcher (Settings > VR comfort and body), applied in the headset within seconds, even while playing: snap or smooth turning, snap angle (15/30/45/60/90 degrees), smooth turn speed, walking speed, comfort vignette, menu and HUD distance, 3D depth on/off, and pointing with hands or a laser.",
-      "Choose your chef: male (the default, like Quick Play) or female, or hands only. The chef wears a double-buttoned jacket, neckerchief and apron.",
-      "Standing or seated play position. Standing is the default: the legs stand under you and step when you walk, with the stick or for real. 0.7.0 always showed sitting legs.",
-      "Fixed the garbled characters in the launcher (the tick in Up to date, the dot next to Latest and the PLAY icon).",
-      "Not done yet: picking the chef automatically from the profile you choose in the game, and using the game's own chef model. Both need the mod to read the game's memory, which is the next research step."
-    ]
-  },
-  {
-    "version": "0.7.0",
-    "date": "2026-11-17",
-    "notes": [
-      "Fixed the double image: each eye now always shows the picture that was drawn for that eye, from where your head was at that moment. In 0.6.0 the game showed a picture one step older than the mod expected, so the eyes and head positions were mixed up, which made the view double and wobbly.",
-      "Your own body: a chef with white jacket, apron, arms and legs. Look down and you see yourself; the arms follow your hands naturally (elbows bend on their own).",
-      "Real hands instead of the laser inside the game: they follow the controllers and close their fingers when you squeeze GRIP (middle, ring and little finger) and the TRIGGER (index finger). The game's pointer is wherever your hand covers something, so you reach for the burger instead of aiming at it.",
-      "The pink square and the other PlayStation shapes now float over the matching Quest buttons on your hands (X = pink square, Y = green triangle, A = blue cross, B = red circle).",
-      "Start-up 'press square' screen: a hint card explains it is the X button on the left controller, and pulling the TRIGGER works too, until the game has done it once.",
-      "The order tickets, timers, pop-ups and the pause menu are no longer stuck to the edges of your view: they sit in the world in front of you, where the game shows them.",
-      "The empty space the game never draws (it was sky blue) is now a calm dark room instead.",
-      "Right stick up/down inside the game moves you lower or higher (the restaurant camera stood too high). It is remembered.",
-      "Smoother headset motion: picture conversion moved off the headset's own thread, and the game renders at 2x instead of 3x resolution to keep frames coming steadily.",
-      "Still to come: the game itself only draws what its own camera sees, so behind and far to the sides there is no restaurant to show."
-    ]
-  },
-  {
-    "version": "0.6.0",
-    "date": "2026-11-17",
-    "notes": [
-      "True VR, first step: in the kitchen and the restaurant you are now inside the game in 3D instead of in front of a screen. The game is drawn separately for each eye from where your head really is, so you get real depth, can look around and lean in. Built from the camera data you collected: the mod recognises the game's camera in every 3D draw and re-renders it from your eyes.",
-      "The game's own horizon is levelled with the real one (the kitchen camera looks down at the counter, so you look down at it too, like a real cook) and the scale matches the real world.",
-      "Move with the left stick (walks where you look) and turn with the right stick in 30 degree steps. Left stick click recentres you at the game's camera.",
-      "The game's HUD, order tickets and pop-ups are placed in the world in front of you instead of being glued to your face, at the distance of the things you work on.",
-      "Pointing works in 3D: aim at things in the scene; the laser and ring follow into the scene.",
-      "Menus and loading screens switch to the big screen by themselves. Hold the left stick click for 1 second to switch between 3D and the big screen at any time (remembered for next time), for example if something looks wrong.",
-      "The How to play guide and the Controls card in the headset are updated with the new controls, and the launcher shows the guide again once.",
-      "Not yet tried in a headset. If 3D looks wrong, switch to the big screen (hold left stick click), then press Collect logs after the session and send the zip."
-    ]
-  },
-  {
-    "version": "0.5.0",
-    "date": "2026-11-17",
-    "notes": [
-      "Smoother pointer: removed the hand movement that 0.4.0 added to the pointer while holding GRIP (it made dragging feel sometimes fast, sometimes slow) and added light smoothing that steadies hand tremor without adding delay. Flicks still work through the controller's rotation and speed.",
-      "New laser and cursor: a beam from your hand and a ring where it hits the screen, drawn directly by the headset, so you see exactly where you point without waiting for the game.",
-      "First-time introduction: the launcher shows a How to play guide after installing (and from the new ? button), and the headset shows a Controls card next to the screen during your first session. Hold Left MENU for 2 seconds to bring it back at any time.",
-      "Loading screen: the 'first start' explanation now appears only when the game really prepares after an install or update. Normal starts just show Loading with a progress bar and controller tips.",
-      "Groundwork for true VR (see docs/TRUE_VR_PLAN.md): this version quietly records the game's camera data while you play. After a session that reaches the kitchen, press Collect logs and send the zip."
-    ]
-  },
-  {
-    "version": "0.4.0",
-    "date": "2026-11-17",
-    "notes": [
-      "Controls swapped as in most VR games: GRIP now grabs and holds (the game's T button), TRIGGER selects and confirms (the Move button).",
-      "Motion support: the Quest controller's real movement and rotation are now sent to the game the way a PlayStation Move reports them (rotation, speed, acceleration, spin and its motion sensors). Motion actions such as flipping a burger should now work with a real flick: hold GRIP on the item, then flick your wrist up and over in a half circle.",
-      "Backup for motion actions: while holding GRIP, flick the thumbstick of the same hand up. This plays a clean flip motion for you, in case your own flick is not recognised. (While holding GRIP the thumbsticks no longer move or resize the screen.)",
-      "First start loading: the headset now shows RPCS3's real preparation progress with a progress bar, the percentage, what is being prepared and the time left, instead of a counting timer. The launcher shows the same progress bar.",
-      "Pointing at the screen works as before. Not yet tested in the real game: whether the game accepts every motion the tutorial asks for. If a motion action does not work, collect logs right after trying it and send them."
-    ]
-  },
-  {
-    "version": "0.3.1",
-    "date": "2026-11-17",
-    "notes": [
-      "Fixed: 0.3.0 showed \"RPCS3: Fatal Error - the module msvcp140.dll was incorrectly installed\" when pressing Play. RPCS3 refuses to run with its own copy of Microsoft's Visual C++ files, so the mod no longer includes them, and updating removes the ones 0.3.0 left behind.",
-      "Instead, the launcher checks that Microsoft's Visual C++ Runtime is installed in Windows. If it is missing or too old, it offers to download and install the official package from Microsoft (it only runs it after checking Microsoft's digital signature).",
-      "Updates now remove any program files a new version no longer uses, so nothing outdated is left behind.",
-      "The VR part is unchanged and still needs its first test on a real headset."
-    ]
-  },
-  {
-    "version": "0.3.0",
-    "date": "2026-11-17",
-    "notes": [
-      "New launcher: redesigned from scratch with a modern look, smooth animations and rounded corners. It has a step-by-step setup that finds your folders by itself, a live status panel, a settings page and notifications. It also snaps and minimizes like a normal Windows app.",
-      "Fixed: the mod relied on Microsoft's Visual C++ runtime already being on the PC. It now ships its own copy, so it works on a fresh Windows install. Every release is now checked automatically for files that normal PCs might not have.",
-      "New: Order Up VR appears in Windows' Settings > Apps > Installed apps, and can be uninstalled from there or from the launcher.",
-      "New: uninstalling asks whether to keep your settings and game cache for a quick reinstall later, or remove everything. A full uninstall leaves nothing behind. Your own RPCS3, firmware, saves and game files are never touched.",
-      "Only one launcher window opens at a time; starting it again brings the open one to the front.",
-      "While playing, the launcher minimizes itself and comes back when the game closes (you can turn this off in Settings).",
-      "The VR part is unchanged from 0.2.0 and still needs its first test on a real headset."
-    ]
-  },
-  {
-    "version": "0.2.0",
-    "date": "2026-11-17",
-    "notes": [
-      "Fixed: pressing Play gave a black headset and no game window (only the boot music played). The mod's game settings switched on a Vulkan debugging option that only works on PCs with the Vulkan SDK installed, so on normal PCs the game's graphics never started. That option is now off, and the mod build ignores it if it is ever switched on again.",
-      "The mod now ships only the settings it needs (Vulkan renderer, Move emulation, no pausing when the window loses focus). Everything else uses your own RPCS3 settings.",
-      "New: a status panel in the headset while the game starts, instead of a black screen. It also tells you when the game window on the PC is minimized, because the headset can only show the game while that window is open.",
-      "New: after you press Play the launcher shows what is happening: game starting, game window open with FPS, VR runtime and headset state. It brings the game window to the front and tells you if the game closes or RPCS3 shows an error.",
-      "Collect logs now includes the full RPCS3 log again (it was switched off), the launcher's own notes from the last start, and opens the folder with the zip so you can send it.",
-      "Not yet tested on a real Quest 3. Real 3D depth and a head-tracked camera are still to come."
-    ]
-  },
-  {
-    "version": "0.1.0",
-    "date": "2026-11-17",
-    "notes": [
-      "First test build.",
-      "The game appears on a large virtual screen in the headset (checked in a headset simulator, not yet in a real Quest 3).",
-      "The VR controller you aim at the screen is the game's PlayStation Move pointer. The hand that pulls its trigger becomes the pointing hand.",
-      "Calibration screen: point at the middle of the screen and press X (the game's Square), then squeeze the grip to continue.",
-      "Buttons: trigger = T, grip = Move, A/B/X/Y = Cross/Circle/Square/Triangle, left menu = START, right stick click = SELECT.",
-      "Screen: left stick click recentres it, right stick up/down moves it nearer or farther, left stick up/down resizes it.",
-      "Not done yet: real 3D depth and head-tracked camera. The tutorial has not been played through in Move mode."
-    ]
-  }
+ {
+  "version": "0.23.0",
+  "channel": "beta",
+  "date": "2026-12-01",
+  "simple": [
+   "The game was decompiled: all its screens and menus are now placed in VR from the game's own scripts, not guessed.",
+   "The game's flat orange hand cursor no longer floats in the kitchen: your hands are the pointer.",
+   "The dark bands behind the game's top and bottom bars are gone.",
+   "Message boxes (\"OK\"), the PS Move calibration and every menu come to you whole on the menu panel instead of giant text over the stove.",
+   "Texts like \"Perfect!\", the meal reveal and subtitles show over the food.",
+   "Recentring with a stick click no longer opens the PS Move calibration screen in the middle of cooking."
+  ],
+  "notes": [
+   "Decompiler for the game's script language (Game Toolworks CSL V0.9.1, read from the game's own disassembler and opcode tables): 967 of 978 scripts to readable source (tools/re, docs/GAME_MAP.md). Nothing of the game is in the release.",
+   "UI catalogue: the 2,138 elements the scripts create, each given a VR place by the script and tree that creates it (OrderUpVR_uicatalog.inl: name hashes and categories only). Replaces name-word guessing for every element the scripts know; new categories hide (cursor, top/bottom bands, dividers, fade layers, touch arrows) and over-the-food (heads-up texts, grades, meal reveal, subtitles).",
+   "From the 1 Dec session: 'pointer', 'ui_kitchen_top0', 'ui_kitchen_bottom', 'heads_up_text', 'meal_reveal_badge', the messagebox's 'background_panel' and the calibration's 'player' had no VR place (category 0) and were drawn by screen-position fallback.",
+   "SELECT reaches the game only while one of its menus is open, and a click of both sticks never sends it on any runtime: 10:48:17 recentre click, 10:48:18 'PS Move calibration started by the game'. No script uses SELECT.",
+   "Grabs log the hand, eye and food positions in the game camera's space: in every grab of the 1 Dec session the food was under the game's pointer at the hand's screen position yet 1.0-1.5 m from the hand (never 'touched').",
+   "Checked in the real VR loop on the headset simulator (kitchen save): the live UI tree hides the bands and the fade layer, tickets stay on the rail."
+  ]
+ },
+ {
+  "version": "0.22.0",
+  "channel": "beta",
+  "date": "2026-11-30",
+  "simple": [
+   "The restaurant no longer looks like a window with black edges when you turn your head: the picture now reaches past the edges of your view.",
+   "No more invisible walls: you can walk to every station of the kitchen.",
+   "You're no longer stood metres away from the food in restaurants whose kitchen the mod doesn't know (it used another restaurant's kitchen before).",
+   "Pausing now needs both sticks held in for about a second, so recentring can't pause the game by accident.",
+   "The PS Move calibration screen comes to you whole on the menu stand, not as loose strips over the stove."
+  ],
+  "notes": [
+   "From the 30 Nov recording (Asian restaurant): kitchen layouts are used only when their station row is within 2 game units of where the camera looks (was 6, and 12 for a kept one): the Asian restaurant had been matched to another kitchen 4-5 units off (stood 10.6 m from the camera, grabs 4-6 m from the hand). Its own layout has no named stations (only a cutting board), so it now uses the camera's look point.",
+   "Each eye's picture is rendered with a ~0.30 tan margin past the eye's field of view (max 63 deg each way; was clamped at 52 deg with no margin), so the headset's reprojection between the alternating eye frames shows restaurant instead of the picture's edge.",
+   "The stick walls (a box from the 1st-99th percentile of drawn things, in the anchor camera's axes) and the 1.5 m leash before it are gone; a 25 m leash from your placement remains.",
+   "SteamVR pause: both sticks held 0.8 s (was: both sticks clicked, or the right stick held 0.5 s): 6 accidental pauses in 20 s in the recording.",
+   "UI tree: reflection_panel (the calibration screen) counts as a menu.",
+   "New dev tool --ouvr-layouts <USRDIR\\> <out>: kitchen-like names in every layout."
+  ]
+ },
+ {
+  "version": "0.21.0",
+  "channel": "beta",
+  "date": "2026-11-30",
+  "simple": [
+   "Testers: your headset view is now recorded exactly as you see it (everything SteamVR shows you: the game, every panel and card, your hands, SteamVR's own menus) and reaches the developer while you play. Nothing in the game changes."
+  ],
+  "notes": [
+   "New ouvr_view.exe next to rpcs3.exe: an OpenVR background application that reads SteamVR's own finished picture of the left eye (its mirror texture, what the VR View window shows) 4 times a second at 640 px; it never changes what is drawn and runs as its own process so it cannot disturb the game's VR session.",
+   "Started only for an approved tester on Experimental (the tester gate); it never sends anything itself: its newest picture is the live picture, and its recording (parts of about 4 MB, ~30 s each) is uploaded through the same gate while you play; a part left at the end goes at the next start.",
+   "Ships openvr_api.dll (Valve, BSD 3-Clause)."
+  ]
+ },
+ {
+  "version": "0.20.3",
+  "channel": "beta",
+  "date": "2026-11-30",
+  "simple": [
+   "When a restaurant opens you're taken to your counter by yourself, as soon as the game's camera reaches the stations (no stick click needed).",
+   "You always stand on the cook's side of the stations, facing them, never out at the serving counter facing the dining room."
+  ],
+  "notes": [
+   "From your 30 Nov session: the first placement happened during the restaurant's opening camera (over the dining room) and stayed there until a stick click; a later recentre put you on the dining-room side of the stations because the side came from where the game's camera was.",
+   "Now: the first time the camera settles on a kitchen's stations you are placed at its counter (once per kitchen, not while holding food or in a menu); the chef's side comes from the kitchen's layout (dining tables and chairs on the other side; +z where the layout does not say; double kitchens keep the camera's side), with any turn needed to face the stations."
+  ]
+ },
+ {
+  "version": "0.20.2",
+  "channel": "beta",
+  "date": "2026-11-30",
+  "simple": [
+   "Sharing with the developer no longer gives up for the whole session if the first check fails: it checks again every 30 seconds."
+  ],
+  "notes": [
+   "The approved-list check is retried every 30 s (the first check at the start can fail when the internet isn't ready yet); nothing is sent until approval is confirmed.",
+   "Sends and the list check also try the PC's default proxy setting when the automatic one keeps failing.",
+   "The log says each gate step (Live stream: ...); --ouvr-gate-test beta checks this PC's key end to end."
+  ]
+ },
+ {
+  "version": "0.20.1",
+  "channel": "beta",
+  "date": "2026-11-30",
+  "simple": [
+   "Tester data is now locked behind one gate: only an approved tester key on Experimental can send anything, including the new session recordings and summaries."
+  ],
+  "notes": [
+   "live::post() itself refuses unless the tester is approved (live::allowed()); the recording file is only written when allowed. Self-test --ouvr-gate-test: Stable off, Experimental without key off, post refused. All data paths audited: logs, track, pictures, summaries, recordings, crash/freeze reports (also the emulator's own access-violation hook) go through OrderUpVR_live.inl."
+  ]
+ },
+ {
+  "version": "0.20.0",
+  "channel": "beta",
+  "date": "2026-11-30",
+  "simple": [
+   "Your body is your profile's chef, read straight from the game (also in the competition, which forces the male chef).",
+   "The competition kitchen has two rows of stations: you now stand at the row you cook at, not on a line across both.",
+   "Testers: each session's head, hand and button movements are recorded and sent at the start of the next session, so problems can be replayed exactly on the developer's PC without asking you to play again.",
+   "A short summary of each session is sent every 2 minutes (grabs that reached food, placements, restaurants, crashes)."
+  ],
+  "notes": [
+   "Game state from the EBOOT (docs/GAME_STATE.md): store *(0x36acb8) key 0xd2033970 Is_Male_Chef; World=*(*(0x36b430)+0xc), restaurant name *(W+0x30), competition byte W+0x459. 838 script natives mapped.",
+   "Recording: every xrLocateSpace/xrLocateViews/xrGetActionState* goes through OrderUpVR_rec.inl (record to log/ouvr_rec.bin for testers; ORDERUP_VR_REPLAY=<file> replays). Format self-test --ouvr-rec-test passes.",
+   "Interior: kitchens with several station rows are split per row (z gap > 1.2 u). Offline test --ouvr-kitchens: 9 rows in 8 kitchens, all pass (counter 0.93-0.99 m standing).",
+   "Not done: calling the game's pick-up/drop natives from each hand (they take script tables); grabbing still drives the game's own pointer onto the food at your hand."
+  ]
+ },
+ {
+  "version": "0.19.1",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "The competition no longer freezes the game: when the game looks for something that is not there, it now finds 'nothing' and carries on.",
+   "Your body is always the chef you chose in the quick setup (it used to guess from the game and picked the wrong one in the competition).",
+   "If the game ever crashes again, the exact place and the emulator's state are sent with the live test data, so it can be fixed in one go."
+  ],
+  "notes": [
+   "The 0.18.9 guard at 0x9e068 was applied (log) but the arena still froze at 0x92fd0 (15:13:26): the null read is elsewhere on that path. Now the 64 KB page under the program (0x0-0xFFFF, nothing of the game there) is mapped read-only and zero, so null+offset reads give 0 instead of an access violation; writes there still stop.",
+   "Access violations now send a live crash report with the address and dump_useful_thread_info() (registers, function).",
+   "Chef: want = menu_female always; the video-memory detection only logs (it saw male 2 / female 0 in the arena with a female profile)."
+  ]
+ },
+ {
+  "version": "0.19.0",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "The food is now within your reach: in every kitchen you stand at the counter so the food is in front of your hands, not across the counter.",
+   "Includes the fixes since 0.18.6: the crash a few seconds into some restaurants, never starting up in the sky, seated keeps the real size, height kept between recentres, steady chef, smaller tips."
+  ],
+  "notes": [
+   "Reach: the station nodes in Chef.wad are camera targets at the back of the counter; the logs of 2026-11-24 had every grab 84-181 cm (up to 955 cm) from the hand. Rule 1 now moves the stand along the row normal by how far the camera's food point lies beyond the row line (0-3 units; up to 1 unit back if it is in front), keeping the row's facing."
+  ]
+ },
+ {
+  "version": "0.18.9",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Fixed a crash a few seconds into some restaurants ('The PS3 application has likely crashed'): the game no longer freezes when a restaurant opened early by the unlock mod is missing something."
+  ],
+  "notes": [
+   "Crash 2026-11-24 14:23:59, kitchen 8c524289: F VM main_thread at 0x92fd0. The kitchen start code looks an item up by id (0x9e638 returns null when the id is not in its list) and passes it to 0x9e068, which reads 0x10(r31) from it. 0x9e068 now begins with cmpwi r3,0 / beqlr (returns 0, its own 'nothing' answer); the prologue moved down two words over its dead 'cmpwi r4,0 / beq' (r4 is the constant 0x32b430). 2 callers, no branch into the moved words. Verified by disassembling the patched image."
+  ]
+ },
+ {
+  "version": "0.18.8",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Fixed: entering the kitchen put you up at the game camera, metres in the air. You now start at the chef's eye height and are placed properly as soon as the kitchen is measured.",
+   "Seated now works like other VR games: the restaurant keeps its real size and you see from the chef's standing eyes while you sit, with the counter at your hands."
+  ],
+  "notes": [
+   "Root cause of 'raised to the sky': place_screen with no measured floor left eye_off at 0 (eyes at the camera, 3.5-4.5 units up) until the next camera place change; now eyes go 2.05 units under the camera and placement retries every second until measured.",
+   "Seated used to scale the world to the seated eye height (unit 0.77 for 1.14 m eyes, about 70% size); now unit = 1.6 m / chef eyes and a height offset, as standard seated VR."
+  ]
+ },
+ {
+  "version": "0.18.7",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Your height stays put: clicking the left stick only recentres where you stand, and a new camera view (Y) no longer moves the floor. Hold the left stick for 1.5 s to measure your height again.",
+   "Your chef no longer flips between male and female in Quick Play.",
+   "Tips, OK buttons and tabs are smaller and a little further away, so they can be read and pressed."
+  ],
+  "notes": [
+   "Height lock: place_screen measures from a kept head height (hlock_y), renewed on the first 3D view, a 1.5 s stick hold, the automatic height measurement and a headset recentre.",
+   "Chef detection: a chef is adopted only when its texture pieces are found with none of the other's, 2 scans in a row (5 to change once known).",
+   "Front panel: 0.50 m wide at 0.68 m (was 0.68 m at 0.55 m)."
+  ]
+ },
+ {
+  "version": "0.18.6",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Fixed: the big screen on the menu stand and the cards were invisible, showing only where your hand was ('invisible ink'). They now show normally, and your hands are always in front of them.",
+   "The live pictures now include the cards and screens you see."
+  ],
+  "notes": [
+   "Root cause (also behind the invisible cards in 0.18.4, which was not a SteamVR issue): draw_flats reused the lobby's bs_alpha blend state, whose write mask excludes alpha (SrcBlendAlpha ZERO / DestBlendAlpha ONE). In the body layer the alpha stays 0 except where hands were drawn, and the headset composites by that alpha. Now draw_flats has its own g_flat_bs: premultiplied colour (ONE / INV_SRC_ALPHA), alpha ONE / INV_SRC_ALPHA, write mask ALL. The cards (setup, panel, sign, controls, calibration) are back in draw_flats, so your hands are in front of all of them, and the live picture (which composites the body layer) now shows them."
+  ]
+ },
+ {
+  "version": "0.18.5",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Fixed: after Play, the quick setup and the other cards were invisible, and the game couldn't go on behind them. They show again.",
+   "If a card ever can't be shown, the quick setup steps aside after a few seconds so you can always play."
+  ],
+  "notes": [
+   "Session 007a7000 (13:30 UTC, SteamVR in Meta compatibility mode): the whole session in 'choosing' mode. The game's title screen (xr.swapchain, drawn by draw_flats) was visible, but the setup card, sign and panel (draw_card swapchains, also via draw_flats) were not, while their hit test still worked ('Quick setup: playmode = standing'). The cards are back to OpenXR quad layers; the big screen and menu stand stay in draw_flats (your hands over them). Safety: if chooser_has stays false for 6 s, the quick setup closes itself.",
+   "Known: the live pictures include the big screen but not the cards on the headset's own flat layers."
+  ]
+ },
+ {
+  "version": "0.18.4",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Your hands are never hidden behind a flat screen or card anymore. Screens and cards now behave like real objects: your hand in front covers them.",
+   "No more 'flat screen or true VR?' question after Play. Experimental always starts in true VR.",
+   "Quick setup in the headset: after Play, the VR settings appear one at a time (play position, turning, walking speed, vignette, your chef, lip sync), with a 'Don't show this again' tick. The launcher can bring it back.",
+   "You stay at your kitchen's counter. The mod no longer puts you among the customers when the game's camera looks into the dining room, and no longer moves you every few seconds.",
+   "No black screen in the lobby while the game loads, and a shorter controls card."
+  ],
+  "notes": [
+   "Session 008a6800 (12:17-12:20 UTC, seated): the kitchen was first recognised as 906a2b6d, then switched to 2d1cd440 when the camera turned to the dining room (another restaurant's station row was nearer its look point). The stand was then at the camera's look point, a customer table, about 6 times in 40 s. Now interior::pick keeps the recognised kitchen unless another matches within 1 unit, the station-row stand is accepted within max(8, 0.8 x look distance) once the floor agreed, and automatic placements (new camera place, height) keep you at the counter if the camera looks away (auto_place).",
+   "Flat pictures (big screen / menu stand, sign, controls card, calibration hint, quick setup, status panel) are no longer OpenXR quad layers. draw_flats renders them in the body/hands pass from their swapchain images (SRVs, g_sc_last), depth-tested against the hands. This works whatever the runtime does with layer order.",
+   "Chooser removed: mode3d = truevr_ok. ui::card::SETUP style (setup_tile/setup_button). Choices are written to config/orderupvr_comfort_vr.txt (read after the launcher's file); launcher 1.26.0 takes them over at start (TakeHeadsetChoices) and has a 'Show the quick setup in the headset again' button (orderupvr_setup_again.txt).",
+   "Live: the OpenXR runtime name and quick setup lines are sent as state events."
+  ]
+ },
+ {
+  "version": "0.18.3",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Launcher: switching between Stable and Experimental in Settings now shows or hides the Tester key section at once. On Stable your key is never handed to the mod."
+  ],
+  "notes": [
+   "Launcher 1.25.1: SwitchChannel calls RefreshTesterRow() and WriteVrFile(), so the visibility and config/orderupvr_live.txt (keyp= only on beta, else live=off) follow the channel immediately. Verified with the --render-ui tour (Experimental shows the section, Stable hides it)."
+  ]
+ },
+ {
+  "version": "0.18.3",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Live sharing uses a new connection that only approved testers' versions have. Older Experimental versions can no longer send anything."
+  ],
+  "notes": [
+   "New Sentry client key c21ff38a ('Approved testers (0.18.3+)'). The old key 72893c6f, built into 0.17.1-0.18.2, is deactivated in Sentry, so anything those versions send is rejected at Sentry's door, whatever is installed."
+  ]
+ },
+ {
+  "version": "0.18.2",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Settings shows whether your tester key is approved: a green tick when your sessions are shared, a red cross when the key isn't approved, amber when it can't be checked.",
+   "Your tester key is hidden while you type it and stored encrypted for your Windows account only. It's never saved as plain text."
+  ],
+  "notes": [
+   "Launcher 1.25.0: PasswordBox (SecretField style) plus a status line. Core.TesterApproved checks SHA-256 against testers.txt (no-cache) on save and whenever Settings opens. The key is stored with DPAPI CurrentUser plus entropy 'OrderUpVR tester key v1' (TesterKeyProtected; an old plain TesterKey is migrated and cleared). The launcher writes keyp=<base64 DPAPI blob>.",
+   "Mod: reads keyp= only (plain key= is no longer accepted), decodes with CryptStringToBinaryA + CryptUnprotectData using the same entropy, and wipes the decrypted copy after use."
+  ]
+ },
+ {
+  "version": "0.18.1",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "Sharing your sessions with the developer is now for invited testers only. In Experimental, Settings has a 'Tester key' field: leave it empty and nothing is ever shared. Stable no longer has the option at all."
+  ],
+  "notes": [
+   "live::enabled: streams only on the beta channel with key=<k> in config/orderupvr_live.txt whose SHA-256 is listed in https://raw.githubusercontent.com/ahmadhamed67/OrderUpVR/main/testers.txt. Checked once per run on a background thread; no key, an unknown key or no internet means off. Approving or revoking a tester is an edit of testers.txt (hashes only), no release needed.",
+   "Launcher 1.24.0: the 'share what I see' checkbox is replaced by a Tester key field, shown only on the Experimental channel. WriteVrFile writes key=... (Experimental with a key) or live=off."
+  ]
+ },
+ {
+  "version": "0.18.0",
+  "channel": "beta",
+  "date": "2026-11-24",
+  "simple": [
+   "You start at the counter of the active station, at your real height, not metres away in empty space.",
+   "The game's station camera follows you: walk or reach to another station and your hands work there. No going back to a screen.",
+   "Tickets, assistant chefs, spices and tools and the recipe card are cards on boards you can grab, carry and leave anywhere. Touch or point at a card to use it.",
+   "Menus work where you are: the main menu, lobby and map menus, Pause (Resume, Options, Quit) and dialogs open within reach. Touch them or point and pull the trigger.",
+   "Your hands are always drawn over flat screens and cards.",
+   "Grabbing picks up the food your hand is at.",
+   "The Exit button sits in your palm, its red cap springs and clicks under your finger, and the game closes immediately.",
+   "Your arms start at your real shoulders, and the Exit button only comes out on a deliberate gesture."
+  ],
+  "notes": [
+   "Built as two coordinated passes: mining sessions 006be000, 00b6c400 and 00a72000, code maps, 10 fix areas, then adversarial review. 48 findings, 36 fixed.",
+   "Root cause of 'can't function': place_screen capped the forward step at max_step 1.5 m, so with high kitchen cameras you started 7+ m from the food. Now the stand point is on the station row (interior layout, when it agrees with the camera) or the camera's look point, uncapped when looking down at a counter. Logged as 'Stand:' and shown in the picture summary.",
+   "Menu latch D1: hud_seen[3] stayed true from the menu panel's own draws, so every HUD piece went onto panel 3 for the whole kitchen. menu_open now comes from the UI tree.",
+   "Station follow: update_stations/station_press press Cross/Circle when you reach or walk past the camera's framing (hysteresis, never while gripping, holding food, in a cutscene or a menu). The direction is learned from the camera's own move.",
+   "Live: state events (logger 'state') and a longer picture summary (unit, floor source, stand rule, cards, station follow).",
+   "Untested in the headset. Pause menu detection is unconfirmed: no live UI tree of it exists yet."
+  ]
+ },
+ {
+  "version": "0.17.11",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Dialogs and menus open within arm's reach in front of you. Touch the button or point at it and pull the trigger: both work at any distance now.",
+   "If your headset gives no floor, reach down and touch the floor once with a controller: your real height is then detected and you are placed at it."
+  ],
+  "notes": [
+   "Session 05936ab (10:34-10:37 UTC): the dialog card ('Failing to spice a dish ... OK') hung within 0.75 m. Ray hits skipped panels closer than 0.75 m, and touch only counted within 6 cm in front or 8 cm behind the card, so presses did nothing (pointer inactive in views 69-70). Now ray hits work at any distance, touch counts from 10 cm in front to 15 cm behind, and a press at 15 mm. Menus and dialogs are placed 0.75 m ahead, 0.18 m below the eyes, 0.72 m wide.",
+   "Every session so far ran at unit 1.103 (no floor). Fallback: min controller height; when it is between 1.1 and 2.2 m below the eyes it becomes the floor, and the auto height runs.",
+   "Live pictures: the game eye images are cleared when not in 3D, so stale fragments no longer show in lobby or map pictures (views 26 and 37).",
+   "Seen, not fixed yet: in the arena, pointing above the game camera's view (ptr y 1.7-1.9, views 56-65) presses nothing."
+  ]
+ },
+ {
+  "version": "0.17.10",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Fixed: in the kitchen you could end up outside it, below the floor, where nothing could be reached and dialogs couldn't be pressed. The kitchen's floor and spots from the game files are now used only when they agree with the game's own camera."
+  ],
+  "notes": [
+   "Session 0583488b (10:05-10:07 UTC): every 3D picture shows the kitchen box from outside or below, the pointer never reached a panel (panel -1 while front had 5-34 draws), and grabs found nothing. 0.17.9 trusted the layout floor as the camera's world space without checking.",
+   "Now cam_k from the layout is used only if it is within 0.6 units of the camera's own height (memory 0x0038221c, or the scene floor). The rail from the layout is used only within 2.5 m and between 0.6 m below and 1.2 m above your head. Trash and oven spots only within 2.5 m and between 1.4 m below and 0.3 m above your head. Every decision is logged ('Height: kitchen ... says ... the camera says ...')."
+  ]
+ },
+ {
+  "version": "0.17.9",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Every kitchen is read from your own game files: its floor, counters, stations, trash can and oven.",
+   "Your height is measured against the kitchen. Your real floor is the kitchen's floor and the counters are at a real counter height.",
+   "Order tickets are separate cards hanging from the steel rail, tilted toward you and swaying a little. The blue strip behind them is gone.",
+   "The ticket rail hangs over the far side of the kitchen's stations. The trash and oven drop spots sit at the kitchen's own trash can and oven, and their flat signs are gone."
+  ],
+  "notes": [
+   "New OrderUpVR_interior.inl: at start-up every layout in Chef.wad is read on a background thread. Kitchens are the layouts with station nodes (cutting_area, grill_0x, fryer, griddle_0x), 11 of them. For each: station line ends, floor (*kitchen_floor* y) and counter-top height. pick() chooses the kitchen whose station line is nearest where the game camera (0x003821d8) looks.",
+   "place_screen: cam_u = camera world y minus the kitchen floor, when the kitchen is known. The counter-distance heuristic is skipped then; eyes go to the chef's eye height above the real floor.",
+   "layout_hud: hud_world[0] is the station line's middle, 0.7 units beyond, at counter top + 0.85. spot_world[1] and spot_world[2] come from the nearest trash/oven nodes and are mapped each frame. hud_panel.real hides their flat signs, but spot_cnt/spot_nx still register so drops still work.",
+   "Tickets: uitree elements carry their card (the direct child of their group). Each card hangs at its place along the rail, hinged at the top, tilt 0.22 rad ± sway. The reel's own band is not drawn.",
+   "The named UI tree is streamed ('UI tree:' log lines) whenever it changes, at most every 5 s."
+  ]
+ },
+ {
+  "version": "0.17.8",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Your height is detected automatically. The mod learns how tall you stand from your headset and places you again at your real height, with the kitchen counter at your counter height. No button needed."
+  ],
+  "notes": [
+   "Every session logged unit 1.103 (eyes 1.6 m). The scale was set once at the first placement, often before the headset's floor (stage space) was located, and stayed until a manual recentre. Now eye_est follows head height above the stage floor: it rises fast and sinks slowly. When it differs from the scale in use by more than 4 cm (floor located for 1.5 s, not walking or gripping, at most every 20 s), place_screen runs again and uses eye_est. Logs 'Height (auto)', including when the headset gives no floor."
+  ]
+ },
+ {
+  "version": "0.17.7",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "The EXIT button is a real push button now: a white base with a red cap. Push the cap down with your finger and it moves with you. All the way down closes the game at once, with no waiting and no light ring.",
+   "Your body is your profile's chef: a female profile gives you a female body as soon as the game shows your chef.",
+   "No black big screen between kitchens. While the game loads you stay in the last 3D view.",
+   "The wooden board and chains around the game's menus are gone."
+  ],
+  "notes": [
+   "Session 0053140007ea94a0: views 58-60, 82-84 and 116-120 were 'view screen'. The live3d test needed an eye image under 400 ms old, so every loading gap dropped you into the diner in front of the big screen, showing the game's black loading picture. Now live3d holds the last eye images for up to 30 s while flat pictures are black (mean below 24) or absent ('3D gap' log). eye_has is reset only after 20 s; eyes_apart handles the rest.",
+   "Exit button: cap depression from the fingertip and palm heights over the cap (radius 34 mm), 10 mm travel. At 95% it exits with a buzz. The 1 s touch-to-exit hold and the rim lights are removed.",
+   "chef_tick: want = g_detect.found ? g_detect.chosen : menu_female (it used to ignore detection). comfort.female follows want.",
+   "vrui::draw no longer calls draw_board."
+  ]
+ },
+ {
+  "version": "0.17.6",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "The dark square that hung in front of you in the kitchen is gone. It was the game's screen dimming behind a dialog. The dialog itself stays.",
+   "Settings are cleaner. Removed: 3D depth, order tickets distance, cutscenes, kitchen mode, look to change station, wide view and pointing. True VR sets these itself now.",
+   "Crashes and freezes now reach the developer automatically, with the emulator's last log lines, so you don't have to upload anything."
+  ],
+  "notes": [
+   "Session 0063640007cd75ea: the game picture froze at 07:54:28 (views 36 to 46 are identical) and the process ended at 07:54:51 without a report. Now: an emu_tap logs::listener keeps the last 300 warning/error lines and streams errors. report_fatal_error calls ouvr::live_fatal, which sends the pending logs and a 'crash' event with emulator_log_tail.txt synchronously. live::watch sends a 'freeze' event when shown_frame_id has not changed for 8 s.",
+   "Flat draws covering the whole screen (wn and hn > 1.9 ndc) alongside a 3D scene get a degenerate transform (n_dim). They were matched to the menu board and showed as a dark sheet with the dialog on it.",
+   "Launcher 1.23.0: VrOptions keeps turning, snap angle, turn speed, walking speed, vignette, play position, menu chef and lip sync. WriteVrFile writes stereo=on, huddist=1.5, cutscenes=screen, kitchen=room, lookswitch=off, wideview=on, pointing=hand."
+  ]
+ },
+ {
+  "version": "0.17.5",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Nothing moves with you anymore. The ticket rail, side panels, menu board and station spots stay where they are in the kitchen. Walk or turn with the stick to reach them.",
+   "No more different pictures in each eye. When one eye's picture stops (for example when a cutscene starts), both eyes show the same picture until the other eye catches up.",
+   "Live testing now also sends the right eye's picture and how old each eye's picture is."
+  ],
+  "notes": [
+   "The panels (hud_room) and stations (spot_room) were kept in room space and converted to the player frame each frame. Stick moves and snap turns change player_pos and player_yaw, so they rode along with the player through the game world. They are now stored in the player frame (hud_pf, spot_pf) when placed, and their room positions are derived from that. They are placed again on recentre or a new place, and the menu board each time a menu opens.",
+   "Eye sync: eye_at[] records when each eye's image arrived. If they are more than 120 ms apart and the view is not mono, both projection views use the newest eye. This is logged as 'Eyes: ...'.",
+   "Live: right-eye game image inset at the top right; ' | eyes L x R y ms old' added to every picture summary. The game eye picture is no longer cleared after each send, so a stale eye shows as stale instead of an empty void (views 22 and 35 of session 006d6c00)."
+  ]
+ },
+ {
+  "version": "0.17.4",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "The grey box and red cylinder by your hands are gone. They were stand-ins for the oven and food processor, and they hid the real kitchen and your hands.",
+   "While cooking, the wooden menu frame no longer hangs over the cutting board. It only appears when a menu with buttons is open.",
+   "Holding food near the oven, trash or food processor still lights them up with a glowing frame."
+  ],
+  "notes": [
+   "From live session 006d6c00 (73 pictures): the vrui station stand-ins (oven box 0.34 m, food processor, bin) showed in about 25 kitchen pictures. They were drawn without depth over the game's own appliances and covered the counter and the left hand. They are now a lit frame around the sign only. draw_board only runs when vr_btns is not empty: the front panel during cooking is the game's close-up, and the frame and chains cut through it."
+  ]
+ },
+ {
+  "version": "0.17.3",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Grabbing works at a distance: when the food is out of your reach, you grab what your hand points at, and it comes to your hand."
+  ],
+  "notes": [
+   "From the first live session (Sentry): nearly every grab logged 'nothing at your hand to hold' with the food 1.4-6 units from the hand. Now, when nothing is within 0.6 units of the hand, the draws nearest the game's pointer (within 0.15 ndc: what the game itself picks up) are held; they still go to the hand only once the game moves them."
+  ]
+ },
+ {
+  "version": "0.17.2",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Live testing sends a picture of your view every 2.5 seconds (was 5), plus one right after every press."
+  ],
+  "notes": [
+   "Live stream: timer frames every 2500 ms; press frames at most every 1.5 s; the 4/s track and every press event are unchanged."
+  ]
+ },
+ {
+  "version": "0.17.1",
+  "channel": "beta",
+  "date": "2026-11-23",
+  "simple": [
+   "Live testing: while you play Experimental, what you see and do goes straight to the developer (no more collecting and uploading logs). You can switch it off in Settings.",
+   "The menu board has a real key for every game button: point at it and the pointer snaps to the button, with a buzz when you hover and press.",
+   "The plate, trash bin, oven and food processor are objects at your counter height, and the tickets hang on a steel rail.",
+   "The game's counter is matched to your counter height, and you see from the game's real camera height."
+  ],
+  "notes": [
+   "Live stream (OrderUpVR_live.inl): to Sentry project orderupvr-live over WinHTTP. Every vr_log line and the 4/s track (EVENT lines included) as Sentry Logs batched each second; a 640 px JPEG of the left eye (env layer + the game's eye picture + body/hands, the flat game picture inset) every 5 s and after every press (at most every 1.5 s), as an event with attachment. Session id = trace id. Off with live=off in config/orderupvr_live.txt.",
+   "Launcher 1.22.0: Settings switch 'Experimental: share what I see and do live with the developer' (writes orderupvr_live.txt before each start).",
+   "Also released here (from the VR UI framework work after 0.17.0): real camera height from game memory, always your chosen chef, UI at Meta comfort distances, hand-ray for far panels, 100-150 ms haptics; menu board keys per game button, stations at counter height, steel ticket rail, game counter matched to your counter."
+  ]
+ },
+ {
+  "version": "0.17.0",
+  "channel": "beta",
+  "date": "2026-11-22",
+  "simple": [
+   "New VR UI framework: the mod now reads the game's own menus and HUD (every element, its name and where it is) and puts each one in its place in VR, instead of showing the game's screen pieces on flat panels.",
+   "Order tickets sit on the ticket rail at the counter; the plate, trash bin, oven and food processor are things in your kitchen you drop food on; the assistant chefs stand on your left, utensils, gestures and spices on your right; whole menus (pause, newspaper, map, front menu, profiles) appear on the menu board in front of you. Everything keeps its own shape, and buttons and cards stand out from their backgrounds.",
+   "Your body stays the chef you chose: the load menu shows the default male chef, which used to switch you to male.",
+   "You always see from the chef's eye height, also in places where the game's camera is very high (you were floating several metres up)."
+  ],
+  "notes": [
+   "UI tree reader (OrderUpVR_uitree.inl), 5 times a second: element classes 0x342c40/0x342e00/0x342fc0/0x343238/0x343748/0x343880/0x343af0; children only when +0x18c holds a list of elements (images keep their texture there, class 0x343880); hidden subtrees (+0x180 bit 2) skipped; absolute rectangle = sum of +0x50 position and +0xd0 offset up the tree, size +0x78/+0x7c (1280x720, matches the HUD draws on the 1280x736 surface). Categories from the element's or its group's name (trash, plate, oven, processor, order_reel/ticket, meter, assistant, gesture/utensil/spice, menus).",
+   "Renderer: each 2D HUD draw is matched to the visible element with the best rectangle overlap (IoU > 0.5) and drawn on its category's anchor (rail / left / right / menu board panels, or the four kitchen spots), mapping its group's rectangle onto the anchor at the group's own aspect and 6 mm per tree level towards you; unmatched draws and meters keep the old routing. Pointing and touch use the same group rectangle and shape.",
+   "Chef detection only while the game shows its 3D scene; each decision logged.",
+   "eye_drop 12 m: eyes always at the chef's eye height above the restaurant floor.",
+   "Audit: no open code-scanning or Dependabot alerts; history contains only our releases."
+  ]
+ },
+ {
+  "version": "0.16.0",
+  "channel": "beta",
+  "date": "2026-11-22",
+  "simple": [
+   "The kitchen's drop targets are real things in VR now: the plate lies on the counter in front of you, the trash bin stands by your right leg, the oven is on your left and the food processor on your right. Carry food over one and let go to drop it there (a small buzz tells you you're over it).",
+   "Grabbing picks up what is at your hand, not something across the room.",
+   "Menus and tickets have depth: each layer floats a little in front of the one behind, and you feel a small buzz when your fingertip presses a button."
+  ],
+  "notes": [
+   "The mod reads the game's live UI tree every second (menu system *(0x0036df0c)), finds the elements named plate / trash / oven / processor (names from the game's UI scripts, ~crc32) and the words of their texture objects; HUD draws whose first texture matches are drawn on their own spot (their own screen rectangle mapped onto the spot), and while you hold food within 20 cm of a spot the game's pointer is put on that picture, so releasing drops it there.",
+   "Spots are placed with the HUD when you are placed: plate on the counter 42 cm ahead, 55 cm below your eyes; bin 85 cm below; oven / food processor 48 cm to each side at waist height.",
+   "Grab: the held object is the 3D draw nearest your hand (within 0.6 units); before, the nearest to the pointer on screen.",
+   "HUD panels: each draw on a panel is offset 4 mm towards you per drawing step (up to 12); haptic tick on a fingertip press."
+  ]
+ },
+ {
+  "version": "0.15.4",
+  "channel": "beta",
+  "date": "2026-11-22",
+  "simple": [
+   "SteamVR: pause the game by holding the right stick in for half a second (the left MENU button stays SteamVR's). A quick click is still Select, and clicking both sticks still works.",
+   "Fixed: the game's menu layout log stayed empty."
+  ],
+  "notes": [
+   "SteamVR pause: right stick click held >= 500 ms = Start (logged 'SteamVR: pause (right stick held)'); on SteamVR, Select is a 120 ms pulse on a release under 450 ms; holding it 2 s shows the controls card. Help card: 'HOLD R-STICK - Pause the game'.",
+   "UI tree reader: the game's heap is above 0x30000000; the address check now allows up to 0xc0000000 (it rejected every UI object, so orderup_ui.log was empty)."
+  ]
+ },
+ {
+  "version": "0.15.3",
+  "channel": "beta",
+  "date": "2026-11-22",
+  "simple": [
+   "Collect logs now includes the game's own menu and HUD layout, recorded while you play, so the menus can be rebuilt as real VR objects."
+  ],
+  "notes": [
+   "Launcher 1.21.0: the log zip adds log/orderup_ui.log. The mod (Experimental) writes the game's live UI tree there every 3 s: every open menu and element with its name (from the game's own UI scripts), position, size, offset, hidden flag and, for images, the texture object.",
+   "Menu system, found in the game's code: menu system *(0x0036df0c), open menus at +0x2c, root element at menu+0x10; element +0x14c name hash (~crc32), +0x50 position, +0x78/+0x7c size, +0xd0 offset, +0x180 flags (bit 2 hidden), +0x18c children (containers) or texture (images, vtable 0x343748). Details in docs/VR_AUDIT.md."
+  ]
+ },
+ {
+  "version": "0.15.2",
+  "channel": "beta",
+  "date": "2026-11-22",
+  "simple": [
+   "Lobby: Gravy Chug is now its real dining room (checker floor, yellow tables, orange chairs) instead of just the kitchen.",
+   "Lobby: Kung Fusion is back in the rotation, complete with its floor, octopus, shark and totems.",
+   "Lobby: curtains, plants and table runners show their real colours; only lamp light pools and light shafts glow.",
+   "Kitchen: the edge darkening no longer stays on after you are placed, looking to change station is steadier, and the pointer dot sits exactly where the game picks."
+  ],
+  "notes": [
+   "Lobby blend: the material's own byte +0x60 == 2 means added light; flag 0x80 only marks thin two-sided cloth, leaves and webs (it made curtains, plants and runners glow). Other surfaces stay solid / cut-out / see-through from the picture's alpha.",
+   "Lobby vertices: the attribute block size is the u32 at +0x30 and its layout comes from the Edge stream description after it (colour and UV offsets per segment; strides 24, 36 and 48). Kung Fusion's stride-48 parts and two blocks over 64 KB were dropped before (0 parts dropped now in all restaurants).",
+   "Lobby materials: the scene's own material file wins over other models' files that define the same material (no dependence on hash order).",
+   "Lobby rotation: El Fuego, Chez Haute, Kung Fusion and Gravy Chug's dining room (package bdad35ad; cca045da is its kitchen only). Stuffolini and the burger joint stay out.",
+   "Scale follow-ups: the no-walls 1.5 m limit and the 1.3 m edge-darkening test are measured from where you were placed (your eyes stand up to 1.5 m ahead of the game camera, which kept the darkening on); the mod's ceiling stays at least 0.6 m above your eyes; station headings are measured from the game camera's spot (leaning no longer swings them); in hand mode the pointer dot is drawn at the spot the game picks (your eye's line through your hand to the food).",
+   "Found by an offline investigation with independent verification (renders and byte dumps of all six restaurants)."
+  ]
+ },
+ {
+  "version": "0.15.1",
+  "channel": "beta",
+  "date": "2026-11-22",
+  "simple": [
+   "Real grabbing: reach for food and squeeze GRIP. What you picked up now sits in your hand and moves with it until you let go, then the game puts it where you dropped it.",
+   "A short buzz in the controller when you pick something up and when you let go.",
+   "Either hand can grab: the hand you grip with becomes the one the game follows."
+  ],
+  "notes": [
+   "Renderer: when GRIP (the game's T button) starts inside the game, the 3D draws of the next frame are scored by how close their origin is to the pointer on the game's screen; the nearest (within 0.15 ndc) and the draws within 0.35 units of it are remembered by first texture and view-space origin. Each frame a draw with the same texture within 1.2 units of its last origin is the same part; once the game has moved it by more than 0.05 units (so it is really being carried, not a counter or plate), it is translated in the game camera's view space to your hand (X = X3 * P * T * P^-1). Hand: room -> player frame / unit -> levelled -> rigid_inv(Dpred).",
+   "Haptics: a vibration action on both hands (Touch and simple profiles), 40 ms at 0.55 on pick up, 25 ms at 0.3 on let go.",
+   "Log: 'Grab: picked up / let go', 'Grab: N parts in your hand' or 'nothing under the pointer to hold'."
+  ]
+ },
+ {
+  "version": "0.15.0",
+  "channel": "beta",
+  "date": "2026-11-22",
+  "simple": [
+   "One scale for everything: your chef body, the lobby and the game's restaurant now share the same size. Your eyes are the chef's eyes, so counters come to your waist in the lobby and in the kitchen alike.",
+   "In the kitchen you now stand on the restaurant's floor at the chef's height (seated: as if standing), close enough to reach the food. Before, the restaurant shrank to about 40% of real size.",
+   "Lobby textures fixed: floors no longer have holes or glow, lamp light pools look like light again, and see-through parts use the picture's own transparency.",
+   "Lobby looks like a well-kept restaurant: stains, splats, cobwebs, dirt, scratches and broken props are gone."
+  ],
+  "notes": [
+   "Scale: metres per game unit = your eye height / the chef's eye height (1.45 units); seated assumes 1.6 m eyes. Set when you are placed (place_screen), not per frame and no longer 1.62 / camera height (that also used the previous kitchen's scale on every recentre). Used by the chef body (in.scale), the fallback body, the lobby (k) and the game (xr.unit). An old hand-set 'worldscale' is ignored.",
+   "In-game eyes: at the chef's eye height above the game floor, at most 1.8 m below the game camera, stepped towards the camera's look target until it is within 0.55 m reach (at most 1.5 m). The hand pointer casts from your eye through your hand to the food plane (no parallax now that the eye is not at the game camera). Mod ceiling at 4 units. Counter-anchored tickets accepted up to 5 m.",
+   "Lobby pictures: solid / cut-out / see-through from each picture's alpha (97% opaque = solid; a clear on/off mask = cut-out; else see-through); material flag 0x80 = additive glow. Before, every DXT5 picture was cut-out and see-through came from a material byte, which punched holes in floors and made solid surfaces glow.",
+   "Lobby skip list: stain, splat, cobweb, web_, dirt, rust, scratch, filthy, destroyed, broken, mop, fallen, open cans, dirty plates, wet-floor sign and AO overlays (the game shows those only in a run-down restaurant).",
+   "Groundwork from another session kept: each hand's ray is recorded and handed to the game side, and grip start/end is logged (for real grabbing, not used yet)."
+  ]
+ },
+ {
+  "version": "0.14.6",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "Fixed: after touching a panel in the kitchen, the game could see the select button held down for good once the view switched to the big screen.",
+   "Fixed: after loading a savestate, the tickets and side panels did not anchor to the restaurant."
+  ],
+  "notes": [
+   "touch_press is consumed where it becomes the Move button (it was only cleared inside the true-VR pointer branch).",
+   "ouvr::note_game(hash) runs on every boot (also from a savestate), so the game camera read is enabled; before, only apply_code_patches set it and it is skipped for savestates.",
+   "Checked: SteamVR menu binding (last entry, left out on SteamVR), EXIT touch and forced close, lobby rotation, chef detection, both channels' manifests and launcher checksums."
+  ]
+ },
+ {
+  "version": "0.14.5",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "Collect logs now also includes everything about the launcher: its settings and preferences, your mods switches, VR comfort settings, both Stable and Experimental installs, which VR apps are installed and running, and your graphics card."
+  ],
+  "notes": [
+   "Launcher 1.20.0: the log zip adds launcher.txt (launcher version and program, uptime, window, what it shows now, game/update/busy state, channels and both install folders, your RPCS3 and game folders and whether they are found, all preferences and mods, VR comfort, default and installed OpenXR runtimes, VR processes running, Windows, CPU count, graphics drivers, Visual C++ runtime), launcher_settings.json, orderupvr_mods.txt and the other channel's last mod log."
+  ]
+ },
+ {
+  "version": "0.14.4",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "Order tickets and the side panels now sit on the restaurant itself: over the counter where the game shows them, at the food. They stay on the counter when the game changes station or cuts the camera.",
+   "They stay small, face you, and you still use them by touching them."
+  ],
+  "notes": [
+   "Game camera hook: the view matrix the game keeps at 0x003821d8 (3x4 rows right/up/back with translation; camera position mirrored at 0x00382218), read each frame from guest memory, only for BLES01470 (exe hash checked).",
+   "Anchors: when you are placed in a kitchen, the centres of the ticket strip (ndc 0, 0.775) and the side strips (ndc -/+0.7, -0.225) at the food distance (natural lens) are turned into game-world points; each frame: world -> current game view (memory) -> room anchor (camera solve D) -> levelled -> metres, facing your head. More than 3 m away (another part of the restaurant): the room spot from 0.14.3 is used.",
+   "Log line 'HUD: tickets and side panels anchored in the restaurant' shows the anchor points."
+  ]
+ },
+ {
+  "version": "0.14.3",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "The floating wooden board, easel and ticket-rail add-ons are gone.",
+   "Order tickets and the side panels now stay put in the kitchen where you were placed, small and within reach. They no longer follow you around.",
+   "Touch them with your fingertip to use them: hover to point, push in to press. No more aiming through a board.",
+   "Menus and cards appear in front of you at arm's length each time one opens, and you touch them too.",
+   "EXIT button: grab it from your left shoulder as before, then simply touch the red button with your right hand for 1 second.",
+   "SteamVR: the left MENU button belongs to SteamVR again (its menu opens, not the game's). Pause the game by clicking both sticks."
+  ],
+  "notes": [
+   "HUD panels are fixed in room space: tickets 55 cm ahead and 12 cm above your eyes (60 cm wide), side panels 45 cm ahead, 42 cm to each side and 25 cm below your eyes (22 cm wide), all placed when the screen/kitchen is placed; the front panel (whole screen, 60 cm wide) is placed 50 cm ahead each time a card or menu opens. Proportions follow the game's HUD regions.",
+   "Hands mode: the index fingertip within 6 cm in front of a panel points at it; within 1.2 cm (or through) presses the select button. Laser mode keeps ray pointing. The old head-through-hand ray to the panels is removed.",
+   "EXIT: any right fingertip or the palm within 7 cm of the dome for 1 s (from 0.4 s after it appears). After Emu.Quit, the process ends after 4 s if it is still running.",
+   "SteamVR: the left menu/click binding is not suggested, so SteamVR keeps the button for its dashboard; pause is both stick clicks.",
+   "Research: the game's current view matrix is at 0x003821d8 (3x4 rows: right, up, back, each with translation) and the camera position at 0x00382218 in EBOOT data, for anchoring things to the restaurant itself next."
+  ]
+ },
+ {
+  "version": "0.14.2",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "Your body now follows the profile you load: load a profile and within a couple of seconds you become that profile's chef (it never switched before).",
+   "Lobby: stoves, sinks and furniture are back where the game puts them, and broken pieces are gone.",
+   "Lobby: seated, you see the restaurant as if standing, so it no longer towers over you; it is also a little smaller.",
+   "Lobby: for now only the restaurants that look right are used (Gravy Chug, El Fuego, Chez Haute); the others come back once fixed."
+  ],
+  "notes": [
+   "Chef detection: the texture pieces had to have 20 distinct byte values in 48 bytes; the chef textures reach at most 17, so no piece was ever chosen ('0 male and 0 female pieces' in every log). Now the 6 most detailed 64-byte pieces per chef that the other chef's texture lacks; one pass over RSX local memory every 2 s with an 8-byte lookup per aligned block; a chef wins with 2+ pieces and 2 more than the other.",
+   "Lobby parts: a mesh part is its block (material id 0x198 before its first segment) plus every drawn segment (attribute block size > 0) up to the next block; shadow copies are skipped. Before, two segments per part were assumed, so in Stuffolini, Chez Haute and the burger joint every object after the first big part took another object's place and material.",
+   "Lobby: segments with non-finite or out-of-range positions are dropped; overlay/decal/shadow names skipped; standing spot near the median of the dining tables when the layout names them, floor height taken near them.",
+   "Lobby scale 0.9; seated (or floor unknown): restaurant floor 1.6 m below the eyes at board placement."
+  ]
+ },
+ {
+  "version": "0.14.1",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "Inside the game, the order tickets hang from a steel ticket rail.",
+   "The small side panels stand on poles, and cards and menus sit in a wooden menu board on an easel."
+  ],
+  "notes": [
+   "HUD props (body layer, true VR only, around each panel and never over it): rail bar, shelf and ceiling rods for the tickets panel; dark frames on a pole and foot for the side panels; a wooden frame, chalk tray and easel legs for the front panel, shown while that panel has content.",
+   "docs/VR_AUDIT.md: restaurant file format and the plan for rebuilding the menus from the game's UI scripts."
+  ]
+ },
+ {
+  "version": "0.14.0",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "New VR lobby: around the menus you now stand inside one of the game's own restaurants, a different one each time you start (Gravy Chug, El Fuego, Stuffolini, Chez Haute, Kung Fusion or the burger joint).",
+   "The restaurant is rebuilt from your own copy of the game, with its real models and pictures. Nothing from the game is shipped with the mod.",
+   "Until it has loaded (well under a second), you see the old diner."
+  ],
+  "notes": [
+   "Lobby (OrderUpVR_lobby.inl): reads the restaurant package in Chef.wad: the scene model (material records found by their ffffcd/0xfc signature, node table by its count + 12 x 0xbe + 0xab filler, Edge segments decoded with the game's SPU decoder; vertex stream 24 or 36 bytes per vertex as the segment header gives), the layout file (name, position, quaternion, scale per node; node hash = ~crc32(lowercase name)), the material files (picture size, DXT1/DXT5, image id) and the picture package that holds most of the images.",
+   "Skipped: sky, exterior, street, buildings and the decal overlays (AOFakery, Downgrade stains). Opaque, cut-out (DXT5), see-through and glow (flag 0x80) batches; RGBA textures with mipmaps; anisotropic wrap sampling; vertex colours as baked light.",
+   "Where you stand: a 20 cm floor grid (floor below, ceiling above, nothing from 12 cm to 1.9 m), within 10 m of the restaurant's median, among roomy spots the one with the longest free view; the menu board hangs in that view.",
+   "Dev tools: --ouvr-lobby-test <usrdir> <out> (rebuilds all six and dumps them), --ouvr-edge-dump <usrdir> <model> <out>."
+  ]
+ },
+ {
+  "version": "0.13.6",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "The restaurant no longer disappears after the waiter's cutscene (the view is back to 80 degrees tall).",
+   "Seated: you sit closer to your own height in the kitchen.",
+   "Female chef: her lips now move with the male mouth shapes and close back to her own lips, no stretching.",
+   "New EXIT button: reach over your left shoulder and squeeze GRIP. A big red button pops into your left hand. GRIP again puts it away. Squeeze it with your right hand for 3 seconds to close the game.",
+   "SteamVR: the left MENU button opens Steam, so pause is now both sticks clicked together.",
+   "Launcher: if your VR app is running but is not the default, one button makes it the default."
+  ],
+  "notes": [
+   "Wide view capped at 2.4x tan / 80 degrees: at 3.4x / 110 degrees the game culled almost everything (draws fell from ~275 to 27 in the 0.13.5 log).",
+   "Seated recenter: camera at eye_h + 0.25 * (camera height - eye_h).",
+   "Female mouth frames: cdced3b7 (her closed lips) then the male talking frames 8873fb45, b3bc8a6a, f4f6cdca (searched in the male WAD too); the stretch of a single frame is off.",
+   "Exit button replaces the floating EXIT card: left GRIP within 26 cm of the left shoulder takes it out, GRIP again puts it away (synthesized pop, cloud puff); right-hand grip within 10 cm for 3 s quits RPCS3; 16 rim lights show the progress. The hand holding or squeezing it sends no grab to the game.",
+   "SteamVR (runtime name): Start = both stick clicks; recentre and Select are held back while both sticks are pressed; help card says so.",
+   "Launcher 1.19.0: detects SteamVR (vrserver), Virtual Desktop and Meta (OVRServer_x64) running; if that runtime is not ActiveRuntime, the VR app tile shows 'Make it the default' (reg add HKLM ActiveRuntime, elevated)."
+  ]
+ },
+ {
+  "version": "0.13.5",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "Menus and cards stay together on one upright panel in front of you, so Quit and the other buttons are where you see them.",
+   "Doneness meters and flip icons are small again and sit over the food.",
+   "Seated: your height in the kitchen is between the game camera's height and your own, and recentring no longer jumps around during camera cuts.",
+   "The game draws more above you (ceilings and roofs).",
+   "An EXIT sign in the diner: hold the TRIGGER on it to close the game.",
+   "The launcher says what the game is really doing, and 'closing' while it closes, instead of counting seconds.",
+   "Logs: only in Experimental, and much more detailed (what you did, four times a second, and what you pointed at on every press)."
+  ],
+  "notes": [
+   "HUD: when a card or menu was on screen last frame, every HUD draw goes to the front panel (whole screen mapping), so menus are no longer split across panels; small centre pieces are placed over the food at the scene depth and shrunk by the natural/widened lens ratio around their own centre.",
+   "Wide view up to 110 degrees tall.",
+   "Recenter: seated places the camera halfway between the game camera height and your seated eye height above your floor; auto recentre only after the camera is still (20 frames), not in a cutscene, at most every 4 s.",
+   "Exit: the diner's EXIT card (hold TRIGGER 1.2 s) quits RPCS3.",
+   "Status file written every frame loop (also with the headset off); 'paused' replaced by 'a menu is open'.",
+   "Experimental logs: log/orderup_track.log (4 per second: view, head, both hands, grip/trigger, pointer, which HUD panel, HUD regions seen, scale, depths) with EVENT lines for every grip/trigger press; draw tables every 5 s. Collect logs only on Experimental."
+  ]
+ },
+ {
+  "version": "0.13.4",
+  "channel": "beta",
+  "date": "2026-11-19",
+  "simple": [
+   "Switching between Stable and Experimental no longer downloads again: each keeps its own copy.",
+   "The launcher window can be resized.",
+   "Collect logs only shows a message (no folder window).",
+   "New Mods switch on the home screen (Experimental): Unlock all restaurants opens every restaurant in Quick Play and on the map, without changing your save.",
+   "Choose your menu chef (male or female) in Settings; a career still uses its own chef.",
+   "The game's HUD now really goes to its VR places: the tickets rail above the counter, side panels, cards and menus upright in front of you, meters at the food (the one big tilted screen is gone).",
+   "The right stick no longer moves you up and down; left stick click recenters you at the right height.",
+   "Calmer walking: a smaller step, the knee bends and the foot no longer kicks up.",
+   "A warm wooden floor in the diner."
+  ],
+  "notes": [
+   "Launcher 1.17.0: side-by-side installs (emu for Stable, emu-experimental for Experimental; an existing Experimental install moves over), resizable window (min 960x640), Mods panel with switches (orderupvr_mods.txt), menu chef setting, logs without Explorer.",
+   "Unlock all restaurants: the game's 'is this restaurant locked?' check (0x000c00a4, 13 callers incl. the IsRestaurantLocked script binding) is patched to answer 'no' when the program loads (only for the EU executable hash); the save data is untouched.",
+   "HUD layout: the logs showed the game's HUD uses 1280x736 pixels with y down and many quads reach past the edges; positions are now taken from the part on screen, so the routing works. Large pieces (cards, menus, pause) go to an upright front panel at eye level; the left-hand clipboard is gone.",
+   "Controls (true VR): the right stick only turns; the old height offset is reset.",
+   "Menu chef from the settings until the game shows a career's chef."
+  ]
+ },
+ {
+  "version": "0.13.3",
+  "channel": "beta",
+  "date": "2026-11-18",
+  "simple": [
+   "The game's HUD is rebuilt for VR: order tickets hang on a rail above the counter, the order card (recipe steps) is a clipboard in your left hand, stations and assistants are on a panel to your right, doneness meters and Perfect/Done pop-ups sit on the food, dialogs and the pause menu float in front of you. Point or touch them to use them.",
+   "Left stick click recenters you in the kitchen at the right height (standing: as tall as the game's camera; seated: at your eyes). Every new kitchen seats you automatically.",
+   "The pointer no longer jumps between the HUD and the kitchen.",
+   "The roof is gone.",
+   "The start-up cards are at eye level.",
+   "Walking has knees: the foot lifts as the leg swings.",
+   "Your chef's mouth is a closed line until you talk.",
+   "The launcher keeps knowing the game is running even with the headset off."
+  ],
+  "notes": [
+   "VR HUD layout: flat HUD draws are placed by where their vertices are on the game's screen (the renderer reads each flat draw's first vertices): the top strip goes to a rail panel 1 m ahead above eye level, the left side to a clipboard above the left controller, the right side to a panel on the right, small elements in the middle to the food's depth (so meters sit on the food), large ones (dialogs, pause menu) to the front panel. Pointing maps back through each panel. The draw summary log records each flat draw's position for checking.",
+   "Recenter: the game camera is placed at its height above the floor in this kitchen (from the scene) when standing, at your eyes when seated; done automatically once per new kitchen.",
+   "The 'paused' guess (15+ HUD draws) that made the pointer flip is gone; dialogs are recognised by their size.",
+   "Male chef's closed mouth is the line picture (01549426).",
+   "Status file is written while the headset is off too; the launcher also recognises the game window by its title."
+  ]
+ },
+ {
+  "version": "0.13.2",
+  "channel": "beta",
+  "date": "2026-11-18",
+  "simple": [
+   "The launcher now knows what the game is doing (loading, choosing, menus, inside the kitchen, cutscene, paused) instead of counting seconds.",
+   "Your chef's mouth stays closed and moves when you talk into your microphone (Settings > Lip sync).",
+   "The ball in front of your mouth is gone: the chin and the whole face follow your head, and in first person your own head is simply not drawn.",
+   "Your hands no longer vanish near your face; they only fade when they touch the headset.",
+   "\"Press X\" is now a picture (square, arrow, X) right in front of you for a few seconds when the game asks.",
+   "Hands mode always uses your hands for pointing and grabbing (it used to switch to the laser in big restaurants).",
+   "Better logs: the last three sessions, what the game was doing every second, and how every kind of picture was placed.",
+   "Restaurants built without a roof get one (Burger Face)."
+  ],
+  "notes": [
+   "Launcher 1.15.0: reads log/orderup_status.txt (written by the mod once a second) for the game status; keeps the previous two sessions' logs; Collect logs adds orderup_draws.log, the status file, the comfort and channel files, the channel and VR settings.",
+   "Mod logs: a draw summary every 30 s inside the game (kind, lens, target, first texture), and a richer status line (grip/trigger of both hands, view, mode, pointing, scale, mouth).",
+   "Chef: face parts (and the chin) are bound to the head; head triangles get their own range and are not drawn in first person; the first-person cut is a 7 cm sphere at the headset; mouth pictures: male closed/small/half/open frames, female lips stretched; lip sync from the default microphone (waveIn, loudness only).",
+   "Inside the game: a ceiling 3 m above the floor over restaurants built without one (drawn behind the game's picture, only visible where the game draws nothing).",
+   "Pointing with hands no longer falls back to the laser when the scene's typical depth is over 2.2 m."
+  ]
+ },
+ {
+  "version": "0.12.3",
+  "channel": "stable",
+  "date": "2026-11-18",
+  "simple": [
+   "The launcher now knows what the game is doing (loading, choosing, menus, inside the kitchen, cutscene, paused) instead of counting seconds.",
+   "Your chef's mouth stays closed and moves when you talk into your microphone (Settings > Lip sync).",
+   "The ball in front of your mouth is gone: the chin and the whole face follow your head, and in first person your own head is simply not drawn.",
+   "Your hands no longer vanish near your face; they only fade when they touch the headset.",
+   "\"Press X\" is now a picture (square, arrow, X) right in front of you for a few seconds when the game asks.",
+   "Hands mode always uses your hands for pointing and grabbing (it used to switch to the laser in big restaurants).",
+   "Better logs: the last three sessions, what the game was doing every second, and how every kind of picture was placed."
+  ],
+  "notes": [
+   "Launcher 1.15.0: reads log/orderup_status.txt (written by the mod once a second) for the game status; keeps the previous two sessions' logs; Collect logs adds orderup_draws.log, the status file, the comfort and channel files, the channel and VR settings.",
+   "Mod logs: a draw summary every 30 s inside the game (kind, lens, target, first texture), and a richer status line (grip/trigger of both hands, view, mode, pointing, scale, mouth).",
+   "Chef: face parts (and the chin) are bound to the head; head triangles get their own range and are not drawn in first person; the first-person cut is a 7 cm sphere at the headset; mouth pictures: male closed/small/half/open frames, female lips stretched; lip sync from the default microphone (waveIn, loudness only).",
+   "Inside the game: a ceiling 3 m above the floor over restaurants built without one (drawn behind the game's picture, only visible where the game draws nothing).",
+   "Pointing with hands no longer falls back to the laser when the scene's typical depth is over 2.2 m."
+  ]
+ },
+ {
+  "version": "0.13.1",
+  "channel": "beta",
+  "date": "2026-11-18",
+  "simple": [
+   "Pick Stable or Experimental right on the launcher's home screen, above PLAY.",
+   "Fixed: your VR settings from the launcher now really reach the game (they were saved where the game didn't look).",
+   "Your chef has a face again: eyes that blink, eyebrows, nose and mouth, for the male and the female chef.",
+   "Your chef's feet step when you walk.",
+   "The doneness meters over the food stay in the kitchen instead of following your head."
+  ],
+  "notes": [
+   "Launcher 1.14.0: Stable/Experimental switch on the home card (and in Settings), Experimental warning; the launcher writes the installed channel before each start.",
+   "Fix: RPCS3's config folder on Windows is the emulator folder itself, so the mod never read orderupvr_comfort.txt or orderupvr_channel.txt from emu/config; it now reads emu/config first. A missing channel file now means Stable.",
+   "Chef face: the small face parts (eyes, mouth, brows/hair, nose) are decoded and drawn with their own DXT5 pictures from Chef.wad's material list, with alpha cut-out and blinking.",
+   "Walking: the chef's legs swing about the hips with the walking speed (stick or real steps, inside the game and in the diner).",
+   "3D draws with their own lens (the doneness meters) are now placed: the same lens as the scene camera in 3D with their own depth range, otherwise on the HUD panel."
+  ]
+ },
+ {
+  "version": "0.12.2",
+  "channel": "stable",
+  "date": "2026-11-18",
+  "simple": [
+   "Pick Stable or Experimental right on the launcher's home screen, above PLAY.",
+   "Fixed: your VR settings from the launcher now really reach the game (they were saved where the game didn't look).",
+   "Your chef has a face again: eyes that blink, eyebrows, nose and mouth, for the male and the female chef.",
+   "Your chef's feet step when you walk.",
+   "True VR is locked in Stable as intended (shown as coming soon); pick Experimental to try it."
+  ],
+  "notes": [
+   "Launcher 1.14.0: Stable/Experimental switch on the home card (and in Settings), Experimental warning; the launcher writes the installed channel before each start.",
+   "Fix: RPCS3's config folder on Windows is the emulator folder itself, so the mod never read orderupvr_comfort.txt or orderupvr_channel.txt from emu/config; it now reads emu/config first. A missing channel file now means Stable.",
+   "Chef face: the small face parts (eyes, mouth, brows/hair, nose) are decoded and drawn with their own DXT5 pictures from Chef.wad's material list, with alpha cut-out and blinking.",
+   "Walking: the chef's legs swing about the hips with the walking speed (stick or real steps, inside the game and in the diner).",
+   "3D draws with their own lens (the doneness meters) are now placed: the same lens as the scene camera in 3D with their own depth range, otherwise on the HUD panel."
+  ]
+ },
+ {
+  "version": "0.13.0",
+  "channel": "beta",
+  "date": "2026-11-18",
+  "simple": [
+   "Two versions to choose from in Settings: Stable (dependable) and Beta (newest, updated often). You're on Beta.",
+   "After PLAY, the headset asks how you want to play: Flat screen or True VR.",
+   "Holding the left stick no longer switches modes; clicking it still brings everything back in front of you."
+  ],
+  "notes": [
+   "Release channels: the stable manifest is the latest full release; beta builds are prereleases (v<version>-beta) and the rolling release tagged beta holds the beta manifest. The launcher (1.13.0) has a Stable/Beta switch in Settings with a warning on Beta, shows a BETA chip, and switching installs the other channel's build.",
+   "Start-up choice card in the headset (Flat screen / True VR), picked with the laser and the TRIGGER; the game input is held back while it shows. The mod reads config/orderupvr_channel.txt (channel, truevr) from the package.",
+   "The left stick hold-to-switch is gone."
+  ]
+ },
+ {
+  "version": "0.12.1",
+  "channel": "stable",
+  "date": "2026-11-18",
+  "simple": [
+   "The first Stable version: Order Up!! on a big screen in a VR diner, played with your VR controllers as the PlayStation Move.",
+   "After PLAY you choose how to play. True VR is coming soon to Stable; it's being built in the Beta.",
+   "Want the newest features early? Switch to Beta in Settings (it changes often)."
+  ],
+  "notes": [
+   "Stable channel: flat screen mode (big screen in the diner, controllers as the Move with pointer and laser, motion). The start-up card shows True VR as Coming soon.",
+   "Launcher 1.13.0 with the Stable/Beta switch in Settings."
+  ]
+ },
+ {
+  "version": "0.12.0",
+  "date": "2026-11-18",
+  "simple": [
+   "New look in the headset: loading, controls and hints are frosted-glass cards, and the diner has a neon sign.",
+   "The mirror is full length, from your shoes to over your head, with the counter moved out of the way.",
+   "Wide view: the game now draws the restaurant around you, not just what its camera faces. Customers and the street outside stay when you look around.",
+   "The order tickets no longer follow your head. They hang in the kitchen at a comfortable distance.",
+   "The blue strip at the top of your view is gone (it was the ticket rail's background stuck to your head).",
+   "The pause menu (Resume, Options, Quit) floats in front of you and you can point at it.",
+   "You can walk further in the kitchen.",
+   "New setting: Wide view (on by default)."
+  ],
+  "notes": [
+   "Headset cards are drawn with Direct2D: frosted glass, warm glows, the VR badge, a gradient progress bar, key chips; the diner sign is neon. rpcs3.exe --ouvr-cards <folder> renders them all to PNG.",
+   "HUD: the game draws its HUD with a blurred scene copy still bound in texture slot 1; the mod only checks the first texture now, so the HUD is placed in the room. The HUD plane is at the HUD distance (1.5 m by default) at its natural size, a little enlarged.",
+   "Wide view: the camera field-of-view property records (type 0x00344d60, value at +0x0c, camera object at +0x04 with the same value at +0x64) are found in the heap and widened up to 80 degrees tall while you are inside the game; restored for cutscenes, menus and when switched off. The HUD and the pointer keep the natural size.",
+   "The scene's target is the one most 3D draws go to (Burger Face draws a small shadow mask first). The shadow map (no colour target) is no longer bent as HUD.",
+   "Pointing at the HUD: the hand or laser meets the HUD plane first along the ticket rail, or anywhere while the pause menu is open.",
+   "Walls: 1st to 99th percentile of where the restaurant's things are, at least 2 m each way.",
+   "Developer: headset simulator (ORDERUP_VR_SIM, tools/Sim.ps1) that renders the game for a virtual head and saves each eye's picture, draw logs and memory peek/find/poke. See docs/VR_AUDIT.md for what is still flat and the plan."
+  ]
+ },
+ {
+  "version": "0.11.0",
+  "date": "2026-11-18",
+  "simple": [
+   "A cleaner launcher: a big game card, small status tiles, and What's new behind one button.",
+   "New Game art button: shows the game's own artwork, read from your copy of the game.",
+   "How to play is now a short set of cards with pictures and a controller diagram.",
+   "Settings are grouped and every choice is visible at a glance.",
+   "Your chef is picked by the game: male in the menus, then the chef of the career you load.",
+   "Hands fit your controllers: the handle sits in your palm and the hands are a real size.",
+   "TRIGGER curls the fingers, GRIP folds the thumb, both together make a fist.",
+   "The lobby mirror now shows your reflection, and the diner is shorter.",
+   "Cutscenes and camera fly-throughs play on the diner's big screen, so you are no longer thrown around.",
+   "The order tickets stay put instead of wobbling, close to the counter in front of you.",
+   "You can walk around the whole restaurant, not just one metre.",
+   "The world's size is measured from each restaurant, so things should no longer look too big.",
+   "The launcher now only updates itself when the launcher itself changes."
+  ],
+  "notes": [
+   "Launcher 1.11.0: new home page (hero card with the game's PIC1 artwork on request, status tiles, What's new dialog in plain words), How to play as 7 cards with a controller pointer diagram, grouped segmented settings, the chef choice removed, launcher version shown under Settings > About. The launcher has its own version now (launcher/VERSION) and only updates when its code changes.",
+   "Chef: the mod looks for each chef's body texture in the game's video memory every few seconds and uses the one the game loaded (male until a career's chef shows up).",
+   "Hands: the hand frame follows the OpenXR grip pose properly (the wrist-to-knuckles direction crosses the handle at about 60 degrees), the palm sits beside the handle, and the cartoon hands are scaled to about 24 cm. New thumb bones (both chefs have a two-bone thumb and two two-bone fingers): TRIGGER curls the fingers, GRIP folds the thumb.",
+   "Mirror: the wall behind the glass was reflected in front of it and covered the reflection; it is now left out of the reflection. Diner depth 9 m to 6 m.",
+   "Cutscenes: a camera cut or a camera move over 1.5 m or 45 degrees that you did not start (no button pressed in the last 3 s) switches to the big screen; after the camera has been still for about 2.5 s you are back inside the game with the kitchen anchored fresh. Settings > Cutscenes > Inside the game keeps the old behaviour.",
+   "HUD: its distance comes from the nearest things in the middle of the view (20th percentile, kept while at a station) instead of the median scene depth every frame, so it no longer breathes or wobbles.",
+   "Walls: the restaurant's extent is measured from where its objects are (4th to 96th percentile around you); the stick keeps you 35 cm inside it. Until measured, 1.5 m.",
+   "World scale: the camera's height above the floor (lowest objects) sets metres per game unit so the camera sits at 1.62 m (clamped 0.17 to 0.42 m per unit). A worldscale set by hand still wins. The log reports the measured value."
+  ]
+ },
+ {
+  "version": "0.10.1",
+  "date": "2026-11-18",
+  "simple": [
+   "Fixed a crash when entering the second restaurant.",
+   "The fast food restaurant is in 3D around you again, instead of a small square far away.",
+   "Pressing grip now closes your chef's fingers properly (no more twisting wrist).",
+   "Looking down, you see your chef's jacket instead of a ring around your waist.",
+   "You can walk and turn around the lobby with the sticks.",
+   "The mirror now hangs on the diner wall above the counter, a little farther away.",
+   "The launcher asks before updating, and shows what's new in plain words."
+  ],
+  "notes": [
+   "Crash fix: the camera research (which briefly changes game memory to find the camera) was the likely cause of the crash in the second restaurant's opening scene. Its job is done, so it no longer runs during play.",
+   "Fast food restaurant: the game draws the 3D scene there twice (first depth only, then in colour). The mod took the depth-only pass as the scene, so the scene's picture was shrunk onto a far panel with the blue void inside. The scene is now only taken from draws with a colour target, which also lets the empty background turn into the calm dark room.",
+   "Grip: the male chef's hands are bigger than the female chef's, and his palm was treated as fingers, so the whole hand bent at the wrist. Fingers are now found from each chef's own fingertip reach; grip curls only the fingers.",
+   "First person: your eyes now sit just in front of the chef's belly and only the head and hat above the shoulders are cut away, so looking down shows the jacket, arms and legs.",
+   "Lobby: left stick walks, right stick turns (snap or smooth, as set), the diner's walls and counters keep you inside. To move or resize the menu board, hold both GRIPs and use the sticks.",
+   "Mirror: a chrome-framed diner mirror on the left wall above the counter; the diner is narrower so it is about 3 m away.",
+   "Launcher: updates are no longer installed automatically. When one is ready, the launcher shows its version with Update now and Later, and What's new opens a plain-language list of the changes."
+  ]
+ },
+ {
+  "version": "0.10.0",
+  "date": "2026-11-18",
+  "notes": [
+   "Your body is now the game's own chef: the real male or female chef from Order Up!!, with the game's textures, rebuilt at start-up from your own copy of the game (nothing of the game is shipped with the mod). Choose in Settings > VR comfort and body > Your chef; Quick Play uses the male chef by default.",
+   "The chef's arms reach for your controllers, the chef's hands are your hands and close their fingers when you press GRIP, and the head turns with yours. Your own face is cut away so it never blocks your view. The button shapes on the hands are gone.",
+   "A standing mirror in the diner lobby, to your front left: look at yourself as the chef, wave, and move around.",
+   "How it works: the game stores its characters for the PS3's SPU processors (Sony Edge compressed geometry). The mod runs the game's own SPU decoder in a small interpreter to rebuild the model, so it matches the game exactly."
+  ]
+ },
+ {
+  "version": "0.9.1",
+  "date": "2026-11-17",
+  "notes": [
+   "Fixed the black right eye in cutscenes (the waiter taking orders): there the game shows each picture twice, and both copies went to the left eye. Eyes now take turns on every new picture.",
+   "The placeholder body and the button shapes on your hands are gone: you see your hands only, until the game's own male and female chef models are in (being worked on).",
+   "Menus: the sticks no longer move or resize the menu board. To adjust it, hold both GRIPs and use the sticks.",
+   "The kitchen has walls: the stick cannot take you more than 1 m from your spot, and walking further for real darkens the edges of your view.",
+   "The order tickets and the rest of the HUD are never nearer than the kitchen itself, so they no longer end up in your way when you lean or walk in.",
+   "In the restaurant (things far away), you point with a ray from your hand instead of having to cover things with it.",
+   "The launcher no longer opens the long guide after an update; it just says it updated. The guide is still under Help."
+  ]
+ },
+ {
+  "version": "0.9.0",
+  "date": "2026-11-17",
+  "notes": [
+   "The kitchen is now a real place around you. When the game moves its camera to another station, the kitchen no longer slides with it: it stays still in your room, and the new station appears where it really is. The mod measures the camera's motion from the kitchen itself every frame (Settings > VR comfort and body > Kitchen world; 'Follows the game camera' is the old behaviour).",
+   "Turn to change station: press A or B once in the kitchen so the mod learns which way they go, then just turn your head toward the next station and the game moves there (Look to change station, on by default). A and B keep working as before.",
+   "Reaching for things follows the room too, so your hand still lands on the burger after a station change.",
+   "Menus are now a menu board in a diner: checkered floor, tiled walls, counters with a grill and a fryer, and warm lamps around you, with a sign that welcomes first-time chefs. Point with your hand and pull the trigger to choose.",
+   "Still includes the camera research from 0.8.1. After a session, press Collect logs and attach the zip to the LogsRecordDump issue: the new room log lines show how well the kitchen stays still."
+  ]
+ },
+ {
+  "version": "0.8.1",
+  "date": "2026-11-17",
+  "notes": [
+   "Everything from 0.8.0, plus the first step to steering the game's own camera: while you play in the kitchen or the restaurant, the mod finds where the game keeps its camera (its direction and its field of view) in the PS3's memory.",
+   "It searches for the camera in every common form: rotation matrices, direction vectors, quaternions, yaw and pitch angles in radians or degrees, and ten forms of the field of view. It keeps only the places that follow the camera when it moves between stations.",
+   "It confirms each one by changing it for a split second while the view is still and watching whether the picture reacts; field-of-view values are tested in groups and narrowed down by halves. You may notice a tiny twitch now and then; the value is put back at once.",
+   "It also saves a compact copy of the game memory that changed when the camera moved, so if the camera is stored in a form nobody predicted, it can still be found from that copy without another play session.",
+   "After a session of a few minutes in the kitchen (let the camera move between stations at least once), press Collect logs and attach the zip to the LogsRecordDump issue as before."
+  ]
+ },
+ {
+  "version": "0.8.0",
+  "date": "2026-11-17",
+  "notes": [
+   "Fixed the small square: the 3D view now fills the restaurant and kitchen again. 0.7.0 read the wrong drawing slot for where the game draws its 3D scene, so the picture the game copies onto the screen (with its blue sky) was mistaken for the HUD and shrunk onto a panel 4 metres away.",
+   "Scenery pictures the game draws behind the 3D world (like the sky) now sit far away behind everything, and the HUD, order tickets and menus float at a comfortable reading distance (1.5 m, adjustable).",
+   "New VR comfort and body settings in the launcher (Settings > VR comfort and body), applied in the headset within seconds, even while playing: snap or smooth turning, snap angle (15/30/45/60/90 degrees), smooth turn speed, walking speed, comfort vignette, menu and HUD distance, 3D depth on/off, and pointing with hands or a laser.",
+   "Choose your chef: male (the default, like Quick Play) or female, or hands only. The chef wears a double-buttoned jacket, neckerchief and apron.",
+   "Standing or seated play position. Standing is the default: the legs stand under you and step when you walk, with the stick or for real. 0.7.0 always showed sitting legs.",
+   "Fixed the garbled characters in the launcher (the tick in Up to date, the dot next to Latest and the PLAY icon).",
+   "Not done yet: picking the chef automatically from the profile you choose in the game, and using the game's own chef model. Both need the mod to read the game's memory, which is the next research step."
+  ]
+ },
+ {
+  "version": "0.7.0",
+  "date": "2026-11-17",
+  "notes": [
+   "Fixed the double image: each eye now always shows the picture that was drawn for that eye, from where your head was at that moment. In 0.6.0 the game showed a picture one step older than the mod expected, so the eyes and head positions were mixed up, which made the view double and wobbly.",
+   "Your own body: a chef with white jacket, apron, arms and legs. Look down and you see yourself; the arms follow your hands naturally (elbows bend on their own).",
+   "Real hands instead of the laser inside the game: they follow the controllers and close their fingers when you squeeze GRIP (middle, ring and little finger) and the TRIGGER (index finger). The game's pointer is wherever your hand covers something, so you reach for the burger instead of aiming at it.",
+   "The pink square and the other PlayStation shapes now float over the matching Quest buttons on your hands (X = pink square, Y = green triangle, A = blue cross, B = red circle).",
+   "Start-up 'press square' screen: a hint card explains it is the X button on the left controller, and pulling the TRIGGER works too, until the game has done it once.",
+   "The order tickets, timers, pop-ups and the pause menu are no longer stuck to the edges of your view: they sit in the world in front of you, where the game shows them.",
+   "The empty space the game never draws (it was sky blue) is now a calm dark room instead.",
+   "Right stick up/down inside the game moves you lower or higher (the restaurant camera stood too high). It is remembered.",
+   "Smoother headset motion: picture conversion moved off the headset's own thread, and the game renders at 2x instead of 3x resolution to keep frames coming steadily.",
+   "Still to come: the game itself only draws what its own camera sees, so behind and far to the sides there is no restaurant to show."
+  ]
+ },
+ {
+  "version": "0.6.0",
+  "date": "2026-11-17",
+  "notes": [
+   "True VR, first step: in the kitchen and the restaurant you are now inside the game in 3D instead of in front of a screen. The game is drawn separately for each eye from where your head really is, so you get real depth, can look around and lean in. Built from the camera data you collected: the mod recognises the game's camera in every 3D draw and re-renders it from your eyes.",
+   "The game's own horizon is levelled with the real one (the kitchen camera looks down at the counter, so you look down at it too, like a real cook) and the scale matches the real world.",
+   "Move with the left stick (walks where you look) and turn with the right stick in 30 degree steps. Left stick click recentres you at the game's camera.",
+   "The game's HUD, order tickets and pop-ups are placed in the world in front of you instead of being glued to your face, at the distance of the things you work on.",
+   "Pointing works in 3D: aim at things in the scene; the laser and ring follow into the scene.",
+   "Menus and loading screens switch to the big screen by themselves. Hold the left stick click for 1 second to switch between 3D and the big screen at any time (remembered for next time), for example if something looks wrong.",
+   "The How to play guide and the Controls card in the headset are updated with the new controls, and the launcher shows the guide again once.",
+   "Not yet tried in a headset. If 3D looks wrong, switch to the big screen (hold left stick click), then press Collect logs after the session and send the zip."
+  ]
+ },
+ {
+  "version": "0.5.0",
+  "date": "2026-11-17",
+  "notes": [
+   "Smoother pointer: removed the hand movement that 0.4.0 added to the pointer while holding GRIP (it made dragging feel sometimes fast, sometimes slow) and added light smoothing that steadies hand tremor without adding delay. Flicks still work through the controller's rotation and speed.",
+   "New laser and cursor: a beam from your hand and a ring where it hits the screen, drawn directly by the headset, so you see exactly where you point without waiting for the game.",
+   "First-time introduction: the launcher shows a How to play guide after installing (and from the new ? button), and the headset shows a Controls card next to the screen during your first session. Hold Left MENU for 2 seconds to bring it back at any time.",
+   "Loading screen: the 'first start' explanation now appears only when the game really prepares after an install or update. Normal starts just show Loading with a progress bar and controller tips.",
+   "Groundwork for true VR (see docs/TRUE_VR_PLAN.md): this version quietly records the game's camera data while you play. After a session that reaches the kitchen, press Collect logs and send the zip."
+  ]
+ },
+ {
+  "version": "0.4.0",
+  "date": "2026-11-17",
+  "notes": [
+   "Controls swapped as in most VR games: GRIP now grabs and holds (the game's T button), TRIGGER selects and confirms (the Move button).",
+   "Motion support: the Quest controller's real movement and rotation are now sent to the game the way a PlayStation Move reports them (rotation, speed, acceleration, spin and its motion sensors). Motion actions such as flipping a burger should now work with a real flick: hold GRIP on the item, then flick your wrist up and over in a half circle.",
+   "Backup for motion actions: while holding GRIP, flick the thumbstick of the same hand up. This plays a clean flip motion for you, in case your own flick is not recognised. (While holding GRIP the thumbsticks no longer move or resize the screen.)",
+   "First start loading: the headset now shows RPCS3's real preparation progress with a progress bar, the percentage, what is being prepared and the time left, instead of a counting timer. The launcher shows the same progress bar.",
+   "Pointing at the screen works as before. Not yet tested in the real game: whether the game accepts every motion the tutorial asks for. If a motion action does not work, collect logs right after trying it and send them."
+  ]
+ },
+ {
+  "version": "0.3.1",
+  "date": "2026-11-17",
+  "notes": [
+   "Fixed: 0.3.0 showed \"RPCS3: Fatal Error - the module msvcp140.dll was incorrectly installed\" when pressing Play. RPCS3 refuses to run with its own copy of Microsoft's Visual C++ files, so the mod no longer includes them, and updating removes the ones 0.3.0 left behind.",
+   "Instead, the launcher checks that Microsoft's Visual C++ Runtime is installed in Windows. If it is missing or too old, it offers to download and install the official package from Microsoft (it only runs it after checking Microsoft's digital signature).",
+   "Updates now remove any program files a new version no longer uses, so nothing outdated is left behind.",
+   "The VR part is unchanged and still needs its first test on a real headset."
+  ]
+ },
+ {
+  "version": "0.3.0",
+  "date": "2026-11-17",
+  "notes": [
+   "New launcher: redesigned from scratch with a modern look, smooth animations and rounded corners. It has a step-by-step setup that finds your folders by itself, a live status panel, a settings page and notifications. It also snaps and minimizes like a normal Windows app.",
+   "Fixed: the mod relied on Microsoft's Visual C++ runtime already being on the PC. It now ships its own copy, so it works on a fresh Windows install. Every release is now checked automatically for files that normal PCs might not have.",
+   "New: Order Up VR appears in Windows' Settings > Apps > Installed apps, and can be uninstalled from there or from the launcher.",
+   "New: uninstalling asks whether to keep your settings and game cache for a quick reinstall later, or remove everything. A full uninstall leaves nothing behind. Your own RPCS3, firmware, saves and game files are never touched.",
+   "Only one launcher window opens at a time; starting it again brings the open one to the front.",
+   "While playing, the launcher minimizes itself and comes back when the game closes (you can turn this off in Settings).",
+   "The VR part is unchanged from 0.2.0 and still needs its first test on a real headset."
+  ]
+ },
+ {
+  "version": "0.2.0",
+  "date": "2026-11-17",
+  "notes": [
+   "Fixed: pressing Play gave a black headset and no game window (only the boot music played). The mod's game settings switched on a Vulkan debugging option that only works on PCs with the Vulkan SDK installed, so on normal PCs the game's graphics never started. That option is now off, and the mod build ignores it if it is ever switched on again.",
+   "The mod now ships only the settings it needs (Vulkan renderer, Move emulation, no pausing when the window loses focus). Everything else uses your own RPCS3 settings.",
+   "New: a status panel in the headset while the game starts, instead of a black screen. It also tells you when the game window on the PC is minimized, because the headset can only show the game while that window is open.",
+   "New: after you press Play the launcher shows what is happening: game starting, game window open with FPS, VR runtime and headset state. It brings the game window to the front and tells you if the game closes or RPCS3 shows an error.",
+   "Collect logs now includes the full RPCS3 log again (it was switched off), the launcher's own notes from the last start, and opens the folder with the zip so you can send it.",
+   "Not yet tested on a real Quest 3. Real 3D depth and a head-tracked camera are still to come."
+  ]
+ },
+ {
+  "version": "0.1.0",
+  "date": "2026-11-17",
+  "notes": [
+   "First test build.",
+   "The game appears on a large virtual screen in the headset (checked in a headset simulator, not yet in a real Quest 3).",
+   "The VR controller you aim at the screen is the game's PlayStation Move pointer. The hand that pulls its trigger becomes the pointing hand.",
+   "Calibration screen: point at the middle of the screen and press X (the game's Square), then squeeze the grip to continue.",
+   "Buttons: trigger = T, grip = Move, A/B/X/Y = Cross/Circle/Square/Triangle, left menu = START, right stick click = SELECT.",
+   "Screen: left stick click recentres it, right stick up/down moves it nearer or farther, left stick up/down resizes it.",
+   "Not done yet: real 3D depth and head-tracked camera. The tutorial has not been played through in Move mode."
+  ]
+ }
 ]
