@@ -1,0 +1,7 @@
+# From the Quick Play chooser (or restaurant 1's save) into restaurant 2, kept as kitchen2
+boot kitchen2
+io PTR:0.716,0.31;WAIT:800;BTN:2;WAIT:400;BTN:0;WAIT:3000
+until True VR: rendering 180
+wait 20
+shot kitchen2
+save kitchen2

@@ -1,5 +1,26 @@
 ﻿[
  {
+  "version": "0.24.0",
+  "channel": "beta",
+  "date": "2026-12-01",
+  "simple": [
+   "The stoves are now at a comfortable working height under your hands: before, they sat near your real floor when you played seated, so you couldn't reach the food.",
+   "You no longer stand inside the counter over the stoves: you stand at the counter's real edge, measured from each kitchen.",
+   "Everything is at true size: the restaurants and the lobby were about 10% too big.",
+   "The walking limit now follows each kitchen's real floor: you slide along the counters instead of hitting an invisible box.",
+   "Your hand: GRIP curls your fingers, TRIGGER bends the index finger, like your own hand on the controller."
+  ],
+  "notes": [
+   "Measured all nine kitchens from their real geometry (tools/re/interiors.py; docs/GAME_MAP.md): cooking surfaces 0.37-0.60 units over the floor, counter tops 0.85-0.9 (1 unit = 1 m). The scale was your eye height / the chef's (1.103 m per unit).",
+   "Kitchen eye height: 0.50 m (seated) / 0.62 m x eyes/1.6 m (standing) above the station row. The disabled seated rule had left a seated player's eyes at the chef's standing height, the food 1.05 m below them: every grab of the 1 Dec session ended 1.0-1.5 m from the food.",
+   "Stand distance: at least where the kitchen's free floor starts (median over its stations, 0.95-1.30 units) + 8 cm; the drive-thru stood you 0.61 units from its line, inside its counter. The ticket rail hangs 0.5 m in front of where you stand.",
+   "Walk grid per kitchen (0.1 units; its floor minus anything 0.15-1.8 units tall, 0.2 units clearance), built at start-up from the player's own files; stick steps that would put your head over a counter are cut to the free part. Floors under a layout marker that floats (Chez Haute) are found from the geometry; a grid under 20 square units is not used to stop you.",
+   "Hands: the chef's index finger is its own part (the finger next to the thumb); TRIGGER bends it, GRIP the other finger and the thumb.",
+   "The emulator's per-frame PS Move / camera log lines are trace level now (the log reached 338 MB in a test).",
+   "Checked in the real VR loop on the headset simulator in the drive-thru: 1.000 m per unit, eyes 0.66 m over the stoves, head on free floor 1.0 units from the station line. The other kitchens: measured offline from their geometry, not run."
+  ]
+ },
+ {
   "version": "0.23.0",
   "channel": "beta",
   "date": "2026-12-01",

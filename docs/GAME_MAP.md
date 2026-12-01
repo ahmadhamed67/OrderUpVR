@@ -64,3 +64,31 @@ Regenerate: `python tools/re/extract_all.py R`, `python tools/re/csl_decompile.p
   found it 1.0-1.5 m away; 0.23.0 logs the hand, eye and food positions per grab to find out why.
 - Natives (838, `natives.json` in the research folder): station change, item selection and the kitchen view are script
   functions calling natives (`ui:MoveStationLeft`, `ui:SelectIngredient`, `ui:SelectPlate`, `ui:SelectTrash`).
+
+## The kitchens, measured (2026-12-01, `tools/re/interiors.py` and the mod's own loader)
+
+Nine kitchens have a station row (cutting area, grills, fryer, griddles on one line along x). From each one's real
+geometry (decoded from the player's Chef.wad):
+
+| Kitchen | Package | Row z | Cooking surface over the floor | Free floor starts (from the stations) | Walk area |
+|---|---|---|---|---|---|
+| Gravy Chug (diner) | cca045da | -0.9 | 0.37-0.60 | 1.00 | 84 |
+| El Fuego (Mexican) | 2d1cd440 | -0.8 | 0.37-0.60 | 1.00 | 49 |
+| Stuffolini (Italian) | b95ae814 | 3.3 | 0.37-0.60 | 1.30 | 101 |
+| Chez Haute | baa69b86 | 12.9 | 0.37-0.60 | 1.00 | 5 (floor unclear: not used to stop you) |
+| Kung Fusion (Asian) | 906a2b6d | 3.3 | 0.37-0.60 | 1.20 | 90 |
+| Burger joint | 4a13fc83 | -0.9 | 0.37-0.60 | 0.95 | 96 |
+| Drive-thru | 8c524289 | -1.0 | 0.37-0.60 | 0.95 | 297 |
+| Fortified Chef stage | 6ce6f2f7 | -2.4 and 1.3 (two rows) | 0.37-0.60 | 1.10 / 1.15 | 170 |
+
+(units are the game's; counter tops are 0.85-0.9, so one unit is about one metre.)
+
+What this changed in the mod (0.24.0):
+- **True size**: 1 m per game unit (was your eye height / the chef's: 1.103, every restaurant and the lobby 10% too big).
+- **Working height**: the cooking surfaces are low (a cartoon chef). At the chef's eye height they were 1.05 m under your
+  eyes, near your real floor when seated, and every grab of the 1 Dec session ended 1.0-1.5 m from the food. Your eyes now
+  go 0.50 m (seated) / 0.62 m (standing, 1.6 m eyes) above the kitchen's cooking surface.
+- **Never in the counter**: you stand where the kitchen's free floor starts plus 8 cm (the drive-thru placed you 0.61
+  units from its line, inside its counter; its free floor starts at 0.95).
+- **Walk area**: each kitchen's own floor minus everything standing on it (0.1-unit grid, 0.2 units of room for your
+  body). The stick slides you along a counter instead of into it. No box, no leash shape: the restaurant's own floor.

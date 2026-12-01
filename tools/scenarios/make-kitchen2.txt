@@ -1,0 +1,10 @@
+# Plays from the title into Quick Play restaurant 2 and keeps that moment as the "kitchen2" savestate
+boot
+title
+quick 2
+until True VR: rendering 150
+wait 20
+expect Fix: zero page under the program mapped
+expect Fix: kitchen start crash guard applied
+shot kitchen2
+save kitchen2

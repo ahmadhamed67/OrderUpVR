@@ -53,7 +53,7 @@ switch ($Cmd) {
     'quick' {
         # From a fresh start: calibrate, title screen, Quick Play, then restaurant $A (1 Burger Face, 2 Gravy Chug,
         # 3 El Fuego, 4 Stuffolini's, 5 Kung Fusion, 6 Chez Haute)
-        $ys = @(0, 0.12, 0.22, 0.34, 0.44, 0.55, 0.66)
+        $ys = @(0, 0.115, 0.31, 0.465, 0.61, 0.76, 0.89)   # (measured on the chooser, 2026-12-01: the old 2-6 fell between icons)
         $t0 = Get-Date
         while (((Get-Date) - $t0).TotalSeconds -lt 240 -and -not (Get-Process rpcs3 -EA SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'FPS:*' })) { Start-Sleep 2 }
         Start-Sleep 50

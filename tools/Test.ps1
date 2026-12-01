@@ -35,7 +35,10 @@ $fails = 0
 $t0 = Get-Date
 $ended = $false
 
-function Lines { $all = @(); foreach ($l in $logs) { if (Test-Path $l) { $all += Get-Content $l -ErrorAction SilentlyContinue } }; $all }
+# (only the last 2 MB of each log: the emulator's own log grows by hundreds of MB of PS Move warnings, and reading it whole every
+# second took 2.3 GB of memory and stalled the PC, 2026-12-01)
+function Tail-Lines($l) { $fs = [IO.File]::Open($l, 'Open', 'Read', 'ReadWrite'); try { $n = [Math]::Min($fs.Length, 2MB); $null = $fs.Seek(-$n, 'End'); $buf = New-Object byte[] $n; $null = $fs.Read($buf, 0, $n); [Text.Encoding]::UTF8.GetString($buf) -split "`r?`n" } finally { $fs.Dispose() } }
+function Lines { $all = @(); foreach ($l in $logs) { if (Test-Path $l) { $all += Tail-Lines $l } }; $all }
 function Check($ok, $what) { $script:res.Add(("{0}  {1}" -f ($(if ($ok) { 'PASS' } else { $script:fails++; 'FAIL' }), $what))) }
 function Running { [bool](Get-Process rpcs3 -ErrorAction SilentlyContinue) }
 function Wait-Game {

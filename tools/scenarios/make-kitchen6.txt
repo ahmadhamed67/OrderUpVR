@@ -1,0 +1,10 @@
+# Plays from the title into Quick Play restaurant 6 and keeps that moment as the "kitchen6" savestate
+boot
+title
+quick 6
+until True VR: rendering 150
+wait 20
+expect Fix: zero page under the program mapped
+expect Fix: kitchen start crash guard applied
+shot kitchen6
+save kitchen6

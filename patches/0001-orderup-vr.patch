@@ -20,8 +20,30 @@ index 8f79b7c3f..f711b0f96 100644
  	}
  
  	while (Emu.IsPausedOrReady())
+diff --git a/rpcs3/Emu/Cell/Modules/cellCamera.cpp b/rpcs3/Emu/Cell/Modules/cellCamera.cpp
+index 7729cabfb..796dbf835 100644
+--- a/rpcs3/Emu/Cell/Modules/cellCamera.cpp
++++ b/rpcs3/Emu/Cell/Modules/cellCamera.cpp
+@@ -1139,7 +1139,7 @@ error_code check_get_camera_info(s32 dev_num, bool is_valid_info_struct)
+ 
+ error_code cellCameraGetBufferInfo(s32 dev_num, vm::ptr<CellCameraInfo> info)
+ {
+-	cellCamera.notice("cellCameraGetBufferInfo(dev_num=%d, info=0x%x)", dev_num, info);
++	cellCamera.trace("cellCameraGetBufferInfo(dev_num=%d, info=0x%x)", dev_num, info);
+ 
+ 	// called by cellCameraGetBufferInfoEx
+ 
+@@ -1168,7 +1168,7 @@ error_code cellCameraGetBufferInfoEx(ppu_thread& ppu, s32 dev_num, vm::ptr<CellC
+ {
+ 	ppu.state += cpu_flag::wait;
+ 
+-	cellCamera.notice("cellCameraGetBufferInfoEx(dev_num=%d, info=0x%x)", dev_num, info);
++	cellCamera.trace("cellCameraGetBufferInfoEx(dev_num=%d, info=0x%x)", dev_num, info);
+ 
+ 	// calls cellCameraGetBufferInfo
+ 
 diff --git a/rpcs3/Emu/Cell/Modules/cellGem.cpp b/rpcs3/Emu/Cell/Modules/cellGem.cpp
-index 0dfcf9cb7..c89550dac 100644
+index 0dfcf9cb7..650c9198d 100644
 --- a/rpcs3/Emu/Cell/Modules/cellGem.cpp
 +++ b/rpcs3/Emu/Cell/Modules/cellGem.cpp
 @@ -1,5 +1,6 @@
@@ -500,22 +522,26 @@ index 0dfcf9cb7..c89550dac 100644
  	cellGem.todo("cellGemTrackHues(req_hues=%s, res_hues=*0x%x)", req_hues ? fmt::format("*0x%x [%d, %d, %d, %d]", req_hues, req_hues[0], req_hues[1], req_hues[2], req_hues[3]) : "*0x0", res_hues);
  
  	auto& gem = g_fxo->get<gem_config>();
-@@ -4136,6 +4312,7 @@ error_code cellGemUpdateFinish(ppu_thread& ppu)
+@@ -4136,7 +4312,8 @@ error_code cellGemUpdateFinish(ppu_thread& ppu)
  {
  	ppu.state += cpu_flag::wait;
  
+-	cellGem.warning("cellGemUpdateFinish()");
 +	ouvr::trace("cellGemUpdateFinish");
- 	cellGem.warning("cellGemUpdateFinish()");
++	cellGem.trace("cellGemUpdateFinish()");
  
  	auto& gem = g_fxo->get<gem_config>();
-@@ -4170,6 +4347,7 @@ error_code cellGemUpdateFinish(ppu_thread& ppu)
+ 
+@@ -4170,7 +4347,8 @@ error_code cellGemUpdateFinish(ppu_thread& ppu)
  
  error_code cellGemUpdateStart(vm::cptr<void> camera_frame, u64 timestamp)
  {
+-	cellGem.warning("cellGemUpdateStart(camera_frame=*0x%x, timestamp=%d)", camera_frame, timestamp);
 +	ouvr::trace("cellGemUpdateStart");
- 	cellGem.warning("cellGemUpdateStart(camera_frame=*0x%x, timestamp=%d)", camera_frame, timestamp);
++	cellGem.trace("cellGemUpdateStart(camera_frame=*0x%x, timestamp=%d)", camera_frame, timestamp);
  
  	auto& gem = g_fxo->get<gem_config>();
+ 
 @@ -4215,6 +4393,7 @@ error_code cellGemUpdateStart(vm::cptr<void> camera_frame, u64 timestamp)
  
  error_code cellGemWriteExternalPort(u32 gem_num, vm::ptr<u8[CELL_GEM_EXTERNAL_PORT_OUTPUT_SIZE]> data)
@@ -573,10 +599,10 @@ index 1ff578491..582984ecd 100644
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Io/OrderUpVR.cpp b/rpcs3/Emu/Io/OrderUpVR.cpp
 new file mode 100644
-index 000000000..95417b6d9
+index 000000000..2ceeb5fbf
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR.cpp
-@@ -0,0 +1,11202 @@
+@@ -0,0 +1,11305 @@
 +#include "stdafx.h"
 +#include "OrderUpVR.h"
 +
@@ -861,6 +887,7 @@ index 000000000..95417b6d9
 +		// One scale for everything: your eyes are the chef's eyes. Metres per game unit = your eye height / the chef's
 +		// eye height (the chef model and the restaurants share the game's units). Seated: you see as a standing chef.
 +		constexpr f32 chef_eye_u = 1.45f;   // the chef's eyes above its feet (game units; chef::model eye_y)
++		constexpr f32 world_unit_m = 1.0f;  // metres per game unit: true size (the game's counter tops are 0.85-0.9 units, real ones 0.9 m)
 +		constexpr f32 seated_eye_m = 1.6f;  // a seated player sees from this height
 +		constexpr f32 counter_k = 0.56f;    // a kitchen counter is at about 56% of your eye height (0.92 m for eyes at 1.65 m)
 +		constexpr f32 eye_over_counter_k = 0.44f;   // and your eyes are 44% of their height above it
@@ -872,7 +899,7 @@ index 000000000..95417b6d9
 +			XrFovf fov[2]{};
 +			vec3 player_pos{};   // the game camera's place in the room (LOCAL space)
 +			f32 player_yaw = 0.f;
-+			f32 unit = seated_eye_m / chef_eye_u;  // metres per game unit
++			f32 unit = world_unit_m;  // metres per game unit
 +			bool mode3d = true;
 +			bool stereo = true;  // false = one image for both eyes (head tracked, no depth)
 +			f32 hud_dist = 1.5f; // metres: where the game's HUD and menus float
@@ -1108,6 +1135,11 @@ index 000000000..95417b6d9
 +		void mr_frame(bool have_r, const vec3 R[3], f32 sx, f32 sy, const f32* fp, bool fp_valid);
 +		void mr_shutdown();
 +		std::atomic<u64> g_calib_tick{0};  // last PS Move calibration the game started
++		// The player frame (metres) -> the game's world (units), published by the renderer once per game frame: the kitchen's
++		// walk area is checked with it before each stick step
++		struct walk_map { bool ok = false; vec3 o{}, ex{}, ey{}, ez{}; u64 tick = 0; };
++		std::mutex g_walk_mutex;
++		walk_map g_walk_map;
 +
 +		// Newest captured frame per slot: 0 = left eye (or the one image for both eyes), 1 = right eye, 2 = flat.
 +		struct pending_frame
@@ -1251,7 +1283,7 @@ index 000000000..95417b6d9
 +			// True VR
 +			bool mode3d = true;       // user choice: inside the game (true) or the big screen (false)
 +			bool stereo = true;       // depth (eyes alternate) or one image for both eyes
-+			f32 unit = seated_eye_m / chef_eye_u;   // metres per game unit (set when you are placed)
++			f32 unit = world_unit_m;   // metres per game unit (set when you are placed)
 +			vec3 eye_off{};           // your eyes relative to the game camera (player frame, game units), set when placed
 +			f32 eye_drop = 12.f, reach = 0.55f, max_step = 1.5f;   // metres: most your eyes go below the camera; reach; step
 +			vec3 player_pos{};        // where the game camera sits in the room
@@ -1289,6 +1321,7 @@ index 000000000..95417b6d9
 +			u64 xb_arm_tick = 0;     // the last little buzz while it builds up
 +			bool sticks_chord = false;   // SteamVR: both sticks pressed together (pause), not a recentre
 +			u64 rstick_since = 0, select_pulse_until = 0, both_since = 0;   // SteamVR: both sticks held = pause, a quick right click = Select
++			bool walk_logged = false;   // the first time a kitchen's counter stopped your stick walk (logged once)
 +			bool rstick_paused = false;
 +			u64 stick_down_since = 0; // left stick click: short = recentre (where you stand), hold 1.5 s = measure your height again
 +			bool hlock = false, hlock_renew = false;   // your height is kept between placements (a recentre never changes it)
@@ -2505,7 +2538,7 @@ index 000000000..95417b6d9
 +
 +		// The game camera's height above the restaurant floor, from the game's own camera (its world position is kept at
 +		// 0x00382218, next to its view matrix; the restaurants' floors are at about y = 0 in game units)
-+		bool kitchen_camera_height(f32 look_d, f32& cam_u, u32& pkg, f32* top_u = nullptr);   // below, after the game camera reader
++		bool kitchen_camera_height(f32 look_d, f32& cam_u, u32& pkg, f32* top_u = nullptr, f32* work_u = nullptr, f32* edge_u = nullptr);   // below, after the game camera reader
 +		// The counter of the station the game's camera looks at, in your frame (below, after the station row finder)
 +		bool counter_stand(const cam_info& c, vec3& S, vec3& N, vec3& look, u32& pkg);
 +		// How small or large the world may be scaled for you (metres per game unit): a child's eyes to a very tall player's
@@ -2585,7 +2618,11 @@ index 000000000..95417b6d9
 +				const bool real_floor = xr.floor_known && !xr.comfort.seated;
 +				f32 eye_m = seated_eye_m;
 +				if (real_floor) eye_m = !xr.comfort.seated && xr.eye_est > 0.9f ? xr.eye_est : eye_now;
-+				xr.unit = std::clamp(eye_m / chef_eye_u, unit_lo, unit_hi);
++				// The world at its true size: one game unit is one metre (the game's counter tops are 0.85-0.9 units high, real ones
++				// 0.9 m). The scale used to follow your eye height (1.103 m per unit for 1.6 m eyes): every restaurant and the lobby
++				// were 10-30% too big for you.
++				(void)unit_lo; (void)unit_hi;
++				xr.unit = world_unit_m;
 +				f32 u = xr.unit;
 +				xr.places++;
 +				xr.eye_m_used = eye_m;
@@ -2596,8 +2633,8 @@ index 000000000..95417b6d9
 +				// kitchen, a camera cut) looks for its kitchen afresh; placed again in the same place, the same kitchen is kept.
 +				if (c.place_id != xr.kit_place_id) { xr.kit_place_id = c.place_id; interior::sticky = 0; }
 +				u32 kpkg = 0;
-+				f32 cam_k = 0.f, top_k = 0.f;
-+				bool kitchen_floor = kitchen_camera_height(c.food_d > 0.05f ? c.food_d : c.depth, cam_k, kpkg, &top_k);
++				f32 cam_k = 0.f, top_k = 0.f, work_k = 0.f, edge_k = 0.f;
++				bool kitchen_floor = kitchen_camera_height(c.food_d > 0.05f ? c.food_d : c.depth, cam_k, kpkg, &top_k, &work_k, &edge_k);
 +				xr.kit_pkg = kitchen_floor ? kpkg : 0;
 +				xr.kit_state = 0;
 +				if (kitchen_floor)
@@ -2650,8 +2687,20 @@ index 000000000..95417b6d9
 +							vr_log("Height: the game's counter is %.2f units up; your eyes go %.2f units above it (%.2f m, as at a real counter)", counter_u, eye_u - counter_u, (eye_u - counter_u) * u);
 +						}
 +					}
++					// In a kitchen: your eyes go where your hands work at the game's stoves. Its cooking surface is low (the chef is a
++					// cartoon with a low cooking line): at the chef's eye height it was 1.05 m under your eyes, near your real floor
++					// when seated, and every grab of the 2026-12-01 session ended 1.0-1.5 m from the food. Now the stoves are a
++					// comfortable working height under your eyes: 0.50 m seated (a table), 0.62 m standing for 1.6 m eyes (a worktop).
++					if (kitchen_floor && work_k > 0.2f && work_k < 1.3f)
++					{
++						const f32 drop_m = xr.comfort.seated ? 0.50f : 0.62f * std::clamp(eye_m, 1.3f, 2.0f) / 1.6f;
++						eye_u = std::min(work_k + drop_m / u, cam_u);
++						xr.eye_rule = 3;
++						vr_log("Height: kitchen %08x cooks %.2f units over its floor; your eyes go %.2f m above the stoves (%s)", kpkg, work_k, drop_m, xr.comfort.seated ? "seated" : "standing");
++					}
 +					xr.eye_u_used = eye_u;
-+					if (kitchen_floor && top_k > 0.3f && top_k < eye_u) xr.counter_drop = (eye_u - top_k) * u;   // the stations go on its counters
++					if (kitchen_floor && work_k > 0.2f && work_k < eye_u) xr.counter_drop = (eye_u - work_k) * u;   // the plate, the bin and the rail go by its cooking surface (where your hands work), not by its high pass counter
++					else if (kitchen_floor && top_k > 0.3f && top_k < eye_u) xr.counter_drop = (eye_u - top_k) * u;
 +					const f32 lh = std::sqrt(lv.x * lv.x + lv.z * lv.z);
 +					// Where you stand: AT the counter of the station the game's camera looks at, facing it, within reach of it.
 +					// 1. The kitchen's layout (its station row and counter top, from the game files), when it agrees with what the
@@ -2685,7 +2734,15 @@ index 000000000..95417b6d9
 +							if (beyond > 0.f && beyond < 3.0f / u) across = beyond;
 +							else if (beyond < 0.f && beyond > -1.0f / u) across = beyond;   // (food on your side: step back to it)
 +						}
-+						const vec3 E = S + N * (xr.reach / u - across);
++						// ...and never in the counter: at least where the kitchen's free floor starts (measured from its geometry), plus a
++						// hand's breadth, so your body is at the counter's edge and the stoves are in front of you
++						f32 dist_u = xr.reach / u - across;
++						if (edge_k > 0.2f && dist_u < edge_k + 0.08f)
++						{
++							vr_log("Stand: %.2f units from the station line would be in the counter; its free floor starts at %.2f: you stand there", dist_u, edge_k);
++							dist_u = edge_k + 0.08f;
++						}
++						const vec3 E = S + N * dist_u;
 +						if (across != 0.f) vr_log("Stand: the food is %.2f m %s the station line: you stand %.2f m from the food", std::fabs(across) * u, across > 0.f ? "beyond" : "in front of", xr.reach);
 +						xr.eye_off = {E.x, eye_u - cam_u, E.z};
 +						// turned so that the row's face (-N, from you to the counter) is straight ahead of you (only a sane turn:
@@ -2697,7 +2754,7 @@ index 000000000..95417b6d9
 +						xr.stand_turn = a;
 +						step = std::sqrt(E.x * E.x + E.z * E.z);
 +						xr.stand_rule = 1;
-+						xr.stand_gap = xr.reach;
++						xr.stand_gap = dist_u * u;   // (how far from the station line you stand: the rail and the stations are placed from it)
 +						vr_log("Stand: at the counter of kitchen %08x's station row, %.2f m in front of its line (its look point %.2f units from the camera's), "
 +							"turned %.0f deg to face it", spkg, xr.reach, disagree, a * 57.29578f);
 +					}
@@ -2717,7 +2774,7 @@ index 000000000..95417b6d9
 +							vr_log("Stand: the kitchen's station row %s; at the camera's look point instead", row_ok ? "disagrees with the camera" : "is not in view");
 +					}
 +					xr.player_pos = head - rotate(yaw_q(xr.player_yaw), xr.eye_off * u);
-+					static const char* rules[5] = {"", "the chef's eyes", "your real eyes over your floor", "seated at the counter", "over the game's counter"};
++					static const char* rules[5] = {"", "the chef's eyes", "your real eyes over your floor", "at the kitchen's stoves", "over the game's counter"};
 +					static const char* floors[3] = {"guessed", "from the headset", "your hand touched it"};
 +					static const char* stands[4] = {"", "at the kitchen's station row", "at the camera's look point", "towards the camera's look point"};
 +					live::note_count("placements");
@@ -5200,7 +5257,7 @@ index 000000000..95417b6d9
 +
 +		// The game camera's height above the floor of the kitchen it looks at (from the kitchen's layout in the game files)
 +		// (top_u: its counter tops above its floor, in game units)
-+		bool kitchen_camera_height(f32 look_d, f32& cam_u, u32& pkg, f32* top_u)
++		bool kitchen_camera_height(f32 look_d, f32& cam_u, u32& pkg, f32* top_u, f32* work_u, f32* edge_u)
 +		{
 +			game_view gv;
 +			if (!read_game_view(gv)) return false;
@@ -5212,6 +5269,10 @@ index 000000000..95417b6d9
 +			cam_u = h;
 +			pkg = k->pkg;
 +			if (top_u) *top_u = k->top_y - k->floor_y;
++			// the cooking surface: the station row's own height (the grills, fryer and griddles; measured from the geometry of all
++			// nine kitchens, 2026-12-01: 0.37-0.60 units over the kitchen's floor, while its counter tops are at 0.85-0.9)
++			if (work_u) *work_u = (k->line0.y + k->line1.y) * 0.5f - k->floor_y;
++			if (edge_u) *edge_u = k->edge;   // where its free floor starts, from its stations (0: not measured)
 +			return true;
 +		}
 +
@@ -6428,7 +6489,7 @@ index 000000000..95417b6d9
 +					// you stand (you stand xr.reach from the row's line), a little above your eyes, so you can take its
 +					// tickets with a fingertip or lift the whole rail off without walking into the counter
 +					const f32 uu = std::max(xr.unit, 0.05f);
-+					const f32 near_u = (xr.reach - 0.50f) / uu;   // from the row's line towards you
++					const f32 near_u = ((xr.stand_rule == 1 && xr.stand_gap > 0.3f ? xr.stand_gap : xr.reach) - 0.50f) / uu;   // from the row's line towards you: half a metre in front of where you stand
 +					const f32 up_u = xr.counter_drop > 0.1f ? (xr.counter_drop + 0.05f) / uu : 0.85f;
 +					// (along the row: opposite where the camera looks, which is where you were stood)
 +					vec3 along = mid;
@@ -6864,8 +6925,9 @@ index 000000000..95417b6d9
 +						}
 +						// (compared as the scale it would give: beyond the scale's limits a very tall or short player's eyes
 +						// never match it, and were placed again every 20 s forever; the eyes still go to your real height)
-+						const f32 used = xr.unit * chef_eye_u;
-+						const f32 want = std::clamp(xr.eye_est / chef_eye_u, unit_lo, unit_hi) * chef_eye_u;
++						// (the world's scale no longer follows your height: only your real eye height standing on your floor counts)
++						const f32 used = xr.eye_m_used;
++						const f32 want = xr.comfort.seated ? used : xr.eye_est;
 +						const bool settled = now_h - xr.floor_since > 1500;
 +						const bool calm = !xr.moving && xr.hand_grip[0] < 0.5f && xr.hand_grip[1] < 0.5f && !xr.grab_active && !xr.menu_open && !xr.nav.held;
 +						// (or, placed at your real eye height, your eyes have changed by more than 10 cm since: standing up straight,
@@ -6966,7 +7028,37 @@ index 000000000..95417b6d9
 +						f.y = 0.f;
 +						f = normalize(f);
 +						const vec3 r{-f.z, 0.f, f.x};
-+						xr.player_pos = xr.player_pos - (r * ls.x + f * ls.y) * (xr.comfort.move_speed * dt);
++						{
++							// The kitchen's walk area (its own floor minus its counters, stoves and walls, from its geometry): a step that would put
++							// your head over a counter is cut to the part that stays on free floor, so you slide along the counter's edge
++							const vec3 step = (r * ls.x + f * ls.y) * (xr.comfort.move_speed * dt);
++							walk_map wm;
++							{
++								std::lock_guard lock(g_walk_mutex);
++								wm = g_walk_map;
++							}
++							const interior::walk_grid* wg = nullptr;
++							if (wm.ok && GetTickCount64() - wm.tick < 500 && interior::state.load() == 2)
++								if (const u32 kp = interior::sticky.load())
++									for (const auto& kk : interior::kitchens)
++										if (kk.pkg == kp && kk.walk && kk.walk->area >= 20.f) { wg = kk.walk.get(); break; }
++							const auto head_game = [&](vec3 ppos)
++							{
++								const vec3 h = rotate(qconj(yaw_q(xr.player_yaw)), xr.last_head - ppos);
++								return wm.o + wm.ex * h.x + wm.ey * h.y + wm.ez * h.z;
++							};
++							const auto free_at = [&](vec3 ppos) { const vec3 g = head_game(ppos); return !wg->inside(g.x, g.z) || wg->at(g.x, g.z); };
++							vec3 next = xr.player_pos - step;
++							if (wg && free_at(xr.player_pos) && !free_at(next))
++							{
++								const vec3 sx{step.x, 0.f, 0.f}, sz{0.f, 0.f, step.z};
++								if (free_at(xr.player_pos - sx)) next = xr.player_pos - sx;
++								else if (free_at(xr.player_pos - sz)) next = xr.player_pos - sz;
++								else next = xr.player_pos;
++								if (!xr.walk_logged) { xr.walk_logged = true; vr_log("Walk: the kitchen's counter stops you (its walk area from its geometry)"); }
++							}
++							xr.player_pos = next;
++						}
 +						xr.moving = true;
 +						// The restaurant has walls where its things end (measured from the scene); until they are known,
 +						// the stick cannot take you more than 1.5 m from your spot
@@ -8518,7 +8610,7 @@ index 000000000..95417b6d9
 +					}
 +					g_views.player_pos = head0;
 +					g_views.player_yaw = 0.f;
-+					g_views.unit = seated_eye_m / chef_eye_u;
++					g_views.unit = world_unit_m;
 +					g_views.mode3d = mode3d != 0;
 +					g_views.stereo = true;
 +					g_views.hud_dist = 1.5f;
@@ -8934,6 +9026,42 @@ index 000000000..95417b6d9
 +		void rv_hold_frame(const view_snapshot& v)
 +		{
 +			auto& s = g_rv;
++			{
++				// where the player frame is in the game's world this frame (for the kitchen's walk area)
++				game_view gv;
++				walk_map wm;
++				if (v.valid && v.mode3d && read_game_view(gv))
++				{
++					const f32 um = std::max(v.unit, 0.05f);
++					const vec3 up_h = s.anchored ? s.up_a : (s.have_up ? s.up : vec3{0.f, 1.f, 0.f});
++					const mat4 Di = rigid_inv(s.Dpred);
++					const auto pf_to_game = [&](vec3 pf)
++					{
++						vec3 a = level(up_h, pf * (1.f / um), -1.f);
++						if (s.anchored) a = xform(Di, a);
++						return view_to_game(gv, a);
++					};
++					wm.o = pf_to_game({0.f, 0.f, 0.f});
++					wm.ex = pf_to_game({1.f, 0.f, 0.f}) - wm.o;
++					wm.ey = pf_to_game({0.f, 1.f, 0.f}) - wm.o;
++					wm.ez = pf_to_game({0.f, 0.f, 1.f}) - wm.o;
++					wm.ok = std::isfinite(wm.o.x + wm.ex.x + wm.ez.z);
++						wm.tick = GetTickCount64();
++						// (every 10 s: where your head is on the kitchen's walk area, for the logs)
++						static u64 walk_log_at = 0;
++						if (wm.ok && wm.tick - walk_log_at > 10000 && interior::state.load() == 2)
++						{
++							walk_log_at = wm.tick;
++							const vec3 hpf = rotate(qconj(yaw_q(v.player_yaw)), (to_vec(v.eye[0].position) + to_vec(v.eye[1].position)) * 0.5f - v.player_pos);
++							const vec3 g = wm.o + wm.ex * hpf.x + wm.ey * hpf.y + wm.ez * hpf.z;
++							const u32 kp = interior::sticky.load();
++							for (const auto& kk : interior::kitchens)
++								if (kk.pkg == kp && kk.walk) { vr_log("Walk: your head is at %.2f %.2f %.2f in kitchen %08x: %s", g.x, g.y, g.z, kp, !kk.walk->inside(g.x, g.z) ? "outside its walk area" : kk.walk->at(g.x, g.z) ? "on free floor" : "over a counter or a wall"); break; }
++						}
++					}
++				std::lock_guard lock(g_walk_mutex);
++				g_walk_map = wm;
++			}
 +			const bool was = s.holding;
 +			s.holding = v.holding && v.mode3d;
 +			s.hand_local = v.hand_local;
@@ -11496,6 +11624,7 @@ index 000000000..95417b6d9
 +			// work as they are (the stations not on one line along x, a counter too high or low, cameras on both sides).
 +			std::string dir = argv[2];
 +			if (dir.back() != '/' && dir.back() != '\\') dir += '\\';
++			g_log_hook = [](const char* line) { std::printf("%s\n", line); };   // (the kitchens' own measurements to the console)
 +			interior::load_all(dir);
 +			std::FILE* out = std::fopen(argv[3], "w");
 +			if (!out) return 3;
@@ -11650,7 +11779,7 @@ index 000000000..95417b6d9
 +					r.name.c_str(), ok ? "ok" : "FAILED", r.error.c_str(), r.v.size(), r.idx.size() / 3, r.batches.size(), r.pics.size(), r.spawn.x, r.spawn.y, r.spawn.z,
 +					r.facing * 57.29578f, r.board_dist, static_cast<unsigned long long>(GetTickCount64() - t0));
 +				std::printf("   %s\n", r.info.c_str());
-+				if (!ok) continue;
++				if (!ok && r.v.empty()) continue;   // (a kitchen with no ceiling still has its geometry)
 +				std::FILE* o = std::fopen(fmt::format("%s_%d.bin", argv[3], k).c_str(), "wb");
 +				if (!o) continue;
 +				const u32 hdr[4] = {static_cast<u32>(r.v.size()), static_cast<u32>(r.idx.size()), static_cast<u32>(r.batches.size()), static_cast<u32>(r.pics.size())};
@@ -12839,10 +12968,10 @@ index 000000000..a5611ae79
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_interior.inl b/rpcs3/Emu/Io/OrderUpVR_interior.inl
 new file mode 100644
-index 000000000..433ba8998
+index 000000000..0b3afbd9a
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_interior.inl
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,376 @@
 +// Order Up VR: every kitchen's interior, read from the player's own game files at start-up (nothing is shipped).
 +//
 +// Each restaurant package in Chef.wad has a layout file: named placements (name, position, rotation, scale) in the
@@ -12860,6 +12989,21 @@ index 000000000..433ba8998
 +	using namespace chef;
 +
 +	struct inode { std::string name, lower; vec3 pos{}; };
++	// Where you can walk in a kitchen: its own floor, minus everything standing on it (counters, stoves, shelves, walls),
++	// measured from the kitchen's real geometry in the player's files (a 0.1-unit grid around its station row)
++	struct walk_grid
++	{
++		f32 x0 = 0.f, z0 = 0.f, cell = 0.1f;
++		int w = 0, h = 0;
++		std::vector<u8> free;   // 1: free floor (with room for your body)
++		f32 area = 0.f;           // square units of free floor (a grid this small is not the cook's floor: not used to stop you)
++		bool at(f32 x, f32 z) const
++		{
++			const int i = static_cast<int>(std::floor((x - x0) / cell)), j = static_cast<int>(std::floor((z - z0) / cell));
++			return i >= 0 && j >= 0 && i < w && j < h && free[static_cast<usz>(j) * w + i];
++		}
++		bool inside(f32 x, f32 z) const { return x >= x0 && z >= z0 && x < x0 + w * cell && z < z0 + h * cell; }
++	};
 +	struct kitchen
 +	{
 +		u32 pkg = 0;
@@ -12867,6 +13011,9 @@ index 000000000..433ba8998
 +		vec3 line0{}, line1{};      // the station line's two ends (world)
 +		f32 floor_y = 0.f, top_y = 0.9f;
 +		int stations = 0;
++		std::shared_ptr<const walk_grid> walk;   // (shared by the rows of one package)
++		f32 edge = 0.f;      // how far from the station line the free floor starts on the chef's side (units; 0: not measured)
++		vec3 edge_side{};    // that side (level unit vector, game space)
 +	};
 +
 +	inline std::vector<kitchen> kitchens;   // filled once by the loader thread
@@ -12877,6 +13024,8 @@ index 000000000..433ba8998
 +	{
 +		return l == "cutting_area" || l.rfind("grill_0", 0) == 0 || l == "fryer" || l == "fryer2" || l.rfind("griddle_0", 0) == 0 || l == "cutting_area2";
 +	}
++
++	inline vec3 chef_side(const kitchen& k, int* dining_l, int* dining_r);   // (below)
 +
 +	void load_all(std::string usrdir)
 +	{
@@ -12960,6 +13109,147 @@ index 000000000..433ba8998
 +		for (const auto& k : out)
 +			vr_log("Interior: kitchen %08x, %d stations from %.1f,%.1f,%.1f to %.1f,%.1f,%.1f, floor %.2f, counter top %.2f, %zu named things",
 +				k.pkg, k.stations, k.line0.x, k.line0.y, k.line0.z, k.line1.x, k.line1.y, k.line1.z, k.floor_y, k.top_y, k.n.size());
++		// Each kitchen's walkable floor, from its geometry (decoded as the lobby decodes a restaurant)
++		std::map<u32, std::shared_ptr<const walk_grid>> grids;
++		for (auto& k : out)
++		{
++			if (grids.contains(k.pkg)) { k.walk = grids[k.pkg]; continue; }
++			int pick = -1;
++			for (int i = 0; i < static_cast<int>(std::size(lobby::places)); i++) if (lobby::places[i].wad == k.pkg) pick = i;
++			if (pick < 0) { grids[k.pkg] = nullptr; continue; }
++			lobby::restaurant r;
++			lobby::load(r, usrdir, pick);
++			if (r.v.empty() || r.idx.empty()) { vr_log("Interior: kitchen %08x geometry not readable (%s): no walk area", k.pkg, r.error.c_str()); grids[k.pkg] = nullptr; continue; }
++			auto g = std::make_shared<walk_grid>();
++			const vec3 mid = (k.line0 + k.line1) * 0.5f;
++			constexpr f32 R = 12.f;
++			g->x0 = mid.x - R; g->z0 = mid.z - R; g->w = g->h = static_cast<int>(2.f * R / g->cell);
++			std::vector<u8> flo(static_cast<usz>(g->w) * g->h, 0), occ(flo.size(), 0);
++			// the floor the cook stands on: the most common upward surface within 4 units of the row, 0.2-1.5 units under it
++			// (a layout's floor marker can sit off the real floor: Chez Haute's is 0.4 units above it)
++			f32 fy = k.floor_y;
++			{
++				std::map<int, f32> area;
++				const f32 ry = (k.line0.y + k.line1.y) * 0.5f;
++				for (usz t = 0; t + 2 < r.idx.size(); t += 3)
++				{
++					const vec3 A{r.v[r.idx[t]].p[0], r.v[r.idx[t]].p[1], r.v[r.idx[t]].p[2]};
++					const vec3 B{r.v[r.idx[t + 1]].p[0], r.v[r.idx[t + 1]].p[1], r.v[r.idx[t + 1]].p[2]};
++					const vec3 C{r.v[r.idx[t + 2]].p[0], r.v[r.idx[t + 2]].p[1], r.v[r.idx[t + 2]].p[2]};
++					const vec3 cc = (A + B + C) * (1.f / 3.f);
++					if (std::fabs(cc.x - mid.x) > 4.f || std::fabs(cc.z - mid.z) > 4.f || cc.y > ry - 0.2f || cc.y < ry - 1.5f) continue;
++					const vec3 n = cross(B - A, C - A);
++					const f32 nl2 = std::sqrt(dot(n, n));
++					if (nl2 < 1e-7f || n.y / nl2 < 0.9f) continue;
++					area[static_cast<int>(std::floor(cc.y * 20.f))] += nl2 * 0.5f;
++				}
++				f32 best = 0.f;
++				f32 at_layout = 0.f;   // floor area at the layout's own floor height
++				for (const auto& [b2, a2] : area) if (std::fabs(b2 / 20.f + 0.025f - k.floor_y) < 0.1f) at_layout += a2;
++				// the layout's floor when the kitchen has real floor there (the cook's floor; a bigger, lower floor is the dining room
++				// past a step), else the floor with the most area (Chez Haute: its marker floats 0.4 units over its only floor)
++				if (at_layout < 1.5f)
++					for (const auto& [b2, a2] : area) if (a2 > best) { best = a2; fy = b2 / 20.f + 0.025f; }
++				if (std::fabs(fy - k.floor_y) > 0.1f) vr_log("Interior: kitchen %08x stands on floor %.2f (its layout says %.2f)", k.pkg, fy, k.floor_y);
++			}
++			for (usz t = 0; t + 2 < r.idx.size(); t += 3)
++			{
++				const vec3 A{r.v[r.idx[t]].p[0], r.v[r.idx[t]].p[1], r.v[r.idx[t]].p[2]};
++				const vec3 B{r.v[r.idx[t + 1]].p[0], r.v[r.idx[t + 1]].p[1], r.v[r.idx[t + 1]].p[2]};
++				const vec3 C{r.v[r.idx[t + 2]].p[0], r.v[r.idx[t + 2]].p[1], r.v[r.idx[t + 2]].p[2]};
++				if (std::fabs(A.x - mid.x) > R + 4.f || std::fabs(A.z - mid.z) > R + 4.f) continue;
++				const vec3 n = cross(B - A, C - A);
++				const f32 nl = std::sqrt(dot(n, n));
++				if (nl < 1e-7f) continue;
++				const f32 ny = n.y / nl;
++				const f32 e = std::max({std::sqrt(dot(B - A, B - A)), std::sqrt(dot(C - A, C - A)), std::sqrt(dot(C - B, C - B))});
++				const int steps = std::clamp(static_cast<int>(e / 0.05f) + 1, 1, 600);
++				for (int a = 0; a <= steps; a++)
++					for (int b = 0; a + b <= steps; b++)
++					{
++						const vec3 q = A + (B - A) * (static_cast<f32>(a) / steps) + (C - A) * (static_cast<f32>(b) / steps);
++						const int i = static_cast<int>(std::floor((q.x - g->x0) / g->cell)), j = static_cast<int>(std::floor((q.z - g->z0) / g->cell));
++						if (i < 0 || j < 0 || i >= g->w || j >= g->h) continue;
++						const f32 hgt = q.y - fy;
++						if (ny > 0.85f && std::fabs(hgt) < 0.15f) flo[static_cast<usz>(j) * g->w + i] = 1;
++						else if (hgt > 0.15f && hgt < 1.8f) occ[static_cast<usz>(j) * g->w + i] = 1;
++					}
++			}
++			// free: floor with nothing standing on it, at least 0.2 units (your body) from anything that stands; floor cells
++			// the sampling missed between two floor cells count as floor
++			g->free.assign(flo.size(), 0);
++			const auto F = [&](int i, int j) { return i >= 0 && j >= 0 && i < g->w && j < g->h && flo[static_cast<usz>(j) * g->w + i]; };
++			int nfree = 0;
++			for (int j = 0; j < g->h; j++)
++				for (int i = 0; i < g->w; i++)
++				{
++					const bool floor_here = F(i, j) || (F(i - 1, j) && F(i + 1, j)) || (F(i, j - 1) && F(i, j + 1));
++					if (!floor_here) continue;
++					bool clear = true;
++					for (int dj = -2; dj <= 2 && clear; dj++)
++						for (int di = -2; di <= 2 && clear; di++)
++						{
++							const int ii = i + di, jj = j + dj;
++							if (ii >= 0 && jj >= 0 && ii < g->w && jj < g->h && occ[static_cast<usz>(jj) * g->w + ii]) clear = false;
++						}
++					if (clear) { g->free[static_cast<usz>(j) * g->w + i] = 1; nfree++; }
++				}
++			g->area = nfree * g->cell * g->cell;
++			vr_log("Interior: kitchen %08x walk area %.1f square units of free floor (from its %zu triangles)", k.pkg, nfree * g->cell * g->cell, r.idx.size() / 3);
++			grids[k.pkg] = g;
++			k.walk = g;
++		}
++		// Each row's counter edge on the chef's side: from every station, step away from the row until the floor is free (the
++		// median over the row's stations). You stand there, never in the counter (2026-12-01: placed 0.61 units from the
++		// drive-thru's line while its free floor starts at 0.95).
++		for (auto& k : out)
++		{
++			if (!k.walk) continue;
++			vec3 dv = k.line1 - k.line0;
++			dv.y = 0.f;
++			const f32 len = std::sqrt(dot(dv, dv));
++			if (len < 1e-3f) continue;
++			const vec3 dir = dv * (1.f / len), nrm{-dir.z, 0.f, dir.x};
++			const vec3 cs = chef_side(k, nullptr, nullptr);
++			f32 best_med = 0.f;
++			vec3 best_side{};
++			for (const f32 sg : {1.f, -1.f})
++			{
++				const vec3 side = nrm * sg;
++				if (dot(cs, cs) > 0.5f && dot(cs, side) < 0.f) continue;   // the layout knows the chef's side
++				std::vector<f32> ds;
++				for (const auto& nd : k.n)
++				{
++					if (!is_station(nd.lower)) continue;
++					// (only this row's stations)
++					const vec3 rel = nd.pos - k.line0;
++					if (std::fabs(dot(rel, nrm)) > 0.6f) continue;
++					for (f32 t = 0.2f; t < 3.f; t += 0.05f)
++						if (k.walk->at(nd.pos.x + side.x * t, nd.pos.z + side.z * t)) { ds.push_back(t); break; }
++				}
++				if (ds.size() < 2) continue;
++				std::sort(ds.begin(), ds.end());
++				const f32 med = ds[ds.size() / 2];
++				if (best_med <= 0.f || med < best_med) { best_med = med; best_side = side; }
++			}
++			if (best_med <= 0.f)
++			{
++				// (no free floor on the side the layout calls the chef's: report both sides)
++				int cnt[2] = {}; f32 first[2] = {9.f, 9.f};
++				for (int si = 0; si < 2; si++)
++					for (const auto& nd : k.n)
++					{
++						if (!is_station(nd.lower) || std::fabs(dot(nd.pos - k.line0, nrm)) > 0.6f) continue;
++						cnt[si]++;
++						const vec3 side = nrm * (si ? -1.f : 1.f);
++						for (f32 t = 0.2f; t < 3.f; t += 0.05f) if (k.walk->at(nd.pos.x + side.x * t, nd.pos.z + side.z * t)) { first[si] = std::min(first[si], t); break; }
++					}
++				vr_log("Interior: kitchen %08x row at z %.1f: no free floor found beside it (stations %d, nearest free %.2f / %.2f units on each side, chef side %.1f %.1f)", k.pkg, k.line0.z, cnt[0], first[0], first[1], cs.x, cs.z);
++			}
++			k.edge = best_med;
++			k.edge_side = best_side;
++			if (best_med > 0.f) vr_log("Interior: kitchen %08x row at z %.1f: free floor starts %.2f units from its stations", k.pkg, k.line0.z, best_med);
++		}
 +		kitchens = std::move(out);
 +		state = kitchens.empty() ? 3 : 2;
 +		vr_log("Interior: %zu kitchens read from the game files", kitchens.size());
@@ -14077,7 +14367,7 @@ index 000000000..0a5224a66
 +}
 diff --git a/rpcs3/Emu/Io/OrderUpVR_lobby.inl b/rpcs3/Emu/Io/OrderUpVR_lobby.inl
 new file mode 100644
-index 000000000..28a8b0576
+index 000000000..be1d8f67e
 --- /dev/null
 +++ b/rpcs3/Emu/Io/OrderUpVR_lobby.inl
 @@ -0,0 +1,577 @@
@@ -14123,7 +14413,7 @@ index 000000000..28a8b0576
 +	constexpr place_def places[] = {
 +		{0xcca045da, "Gravy Chug kitchen", false}, {0x2d1cd440, "El Fuego", true}, {0xb95ae814, "Stuffolini", false},
 +		{0xbaa69b86, "Chez Haute", true}, {0x906a2b6d, "Kung Fusion", true}, {0x4a13fc83, "Burger joint", false},
-+		{0xbdad35ad, "Gravy Chug", true},
++		{0xbdad35ad, "Gravy Chug", true}, {0x8c524289, "Drive-thru kitchen", false}, {0x6ce6f2f7, "Fortified Chef stage", false},
 +	};
 +
 +	// A whole nested package, decompressed once
